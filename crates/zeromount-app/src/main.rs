@@ -75,7 +75,7 @@ fn main() {
             println!("{label}: {:.1} ms per frame on average, {:.1} ms worst ({frames} frames)", total / frames as f64, worst);
         };
         measure("how to connect", "howto", 240, true);
-        for scene in ["plug", "connected", "idle", "ejected"] {
+        for scene in ["plug", "connected", "idle", "ejected", "scope"] {
             measure(&format!("usb drive ({scene})"), scene, 120, false);
         }
         return;

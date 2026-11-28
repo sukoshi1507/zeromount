@@ -1,7 +1,7 @@
 {
   "app_name": "ZeroMount",
   "package_name": "zeromount-cardputer",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "description": "Present disk images over USB from the CardputerZero: boot any computer from an ISO",
   "store": {
     "summary": "Turn the CardputerZero into a bootable USB drive for any ISO or disk image",
@@ -16,6 +16,7 @@
       "screenshot/howto-switch-fr.png",
       "screenshot/howto-port-fr.png",
       "screenshot/live-plug-fr.png",
+      "screenshot/activity-fr.png",
       "screenshot/images-fr.png",
       "screenshot/catalog-fr.png",
       "screenshot/settings-fr.png"

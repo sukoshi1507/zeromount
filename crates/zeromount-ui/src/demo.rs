@@ -17,6 +17,7 @@ use zerostack_cardputer3d::props::{usb_drive, SILVER};
 pub use zerostack_cardputer3d::demo::fractal::fractal;
 pub use zerostack_cardputer3d::{hsv, line, mix, smooth, v3, Camera, Scene, Xf, V3};
 
+pub mod activity;
 pub mod live;
 
 pub const BPM: f32 = 150.0;

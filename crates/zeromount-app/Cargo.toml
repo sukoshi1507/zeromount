@@ -10,7 +10,7 @@ name = "zeromount"
 path = "src/main.rs"
 
 [dependencies]
-zerostack-cardputer3d = { git = "https://github.com/sukoshi1507/zerostack-cardputer3d", tag = "v0.1.0" }
+zerostack-cardputer3d = { git = "https://github.com/sukoshi1507/zerostack-cardputer3d", tag = "v0.2.0" }
 zeromount-core = { path = "../zeromount-core" }
 zeromount-ui = { path = "../zeromount-ui" }
 zeroize = "1"

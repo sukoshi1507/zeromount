@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+- New disk-activity page: on the USB drive page, `T` goes from the live scene to an oscilloscope of the read speed of
+  the presented image (from the kernel's sector counter for the SD card), then to the text page.
+  Uses zerostack-cardputer3d 0.2.0 (scope trace); nothing else changes on screen: of the 67 reference frames only the
+  8 live-page ones differ, by their key hint ("T activity").
+
 ## 0.1.3
 - Internal: the 3D engine, the CardputerZero model, the demoscene parts (timeline, backdrop, copper bars, fractal) and
   the chiptune synthesiser, tracks and player now come from the shared crate

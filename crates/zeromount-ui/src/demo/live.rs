@@ -46,6 +46,24 @@ fn bezier(a: V3, b: V3, c: V3, u: f32) -> V3 {
     p.add(q).add(c.scale(u * u))
 }
 
+/// The band at the top of the "USB drive" pages: what is mounted, its mode, and the state of the connection.
+pub(super) fn header(c: &mut Canvas, f: &Fonts, title: &str, name: &str, detail: &str, state_label: &str, state_col: Rgb) {
+    for y in 0..40 {
+        for x in 0..SCREEN_W {
+            if let Some(p) = c.get(x, y) {
+                c.set(x, y, mix(p, 0x05060c, 0.78));
+            }
+        }
+    }
+    c.fill_rect(0, 40, SCREEN_W, 1, mix(state_col, 0x000000, 0.4));
+    f.draw(c, title, 6, 3, 9, true, 0x8896ad);
+    let label_w = f.width(state_label, 10, true);
+    f.draw(c, state_label, SCREEN_W - label_w - 6, 3, 10, true, state_col);
+    let name = f.clip(name, 12, true, SCREEN_W - 12);
+    f.draw(c, &name, 6, 13, 12, true, 0xffffff);
+    f.draw(c, &f.clip(detail, 9, false, SCREEN_W - 12), 6, 28, 9, false, 0x8896ad);
+}
+
 pub fn render(c: &mut Canvas, f: &Fonts, v: &LiveView) {
     let t = v.t;
     let (hue, led, state_col) = match v.state {
@@ -147,20 +165,7 @@ pub fn render(c: &mut Canvas, f: &Fonts, v: &LiveView) {
     }
 
     // Top: what is mounted and the state; bottom: the countdown and the keys.
-    for y in 0..40 {
-        for x in 0..SCREEN_W {
-            if let Some(p) = c.get(x, y) {
-                c.set(x, y, mix(p, 0x05060c, 0.78));
-            }
-        }
-    }
-    c.fill_rect(0, 40, SCREEN_W, 1, mix(state_col, 0x000000, 0.4));
-    f.draw(c, &v.title, 6, 3, 9, true, 0x8896ad);
-    let label_w = f.width(&v.state_label, 10, true);
-    f.draw(c, &v.state_label, SCREEN_W - label_w - 6, 3, 10, true, state_col);
-    let name = f.clip(&v.name, 12, true, SCREEN_W - 12);
-    f.draw(c, &name, 6, 13, 12, true, 0xffffff);
-    f.draw(c, &f.clip(&v.detail, 9, false, SCREEN_W - 12), 6, 28, 9, false, 0x8896ad);
+    header(c, f, &v.title, &v.name, &v.detail, &v.state_label, state_col);
     if let Some((label, left)) = &v.timer {
         c.fill_rect(0, SCREEN_H - 30, SCREEN_W, 17, 0x05060c);
         f.draw(c, label, 6, SCREEN_H - 29, 9, true, 0x3d9bff);

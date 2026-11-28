@@ -180,6 +180,10 @@ strings! {
     LiveEjectedSub => "sans risque", "safe now";
     LTextVersion => "texte", "text";
     LLiveVersion => "démo", "demo";
+    // The disk-activity page
+    ActHeading => "Lecture de l'image par l'ordinateur · 37 s", "Image read by the computer · 37 s";
+    ActNone => "Activité indisponible pour ce disque", "Activity not available for this drive";
+    LActivity => "activité", "activity";
     // Messages
     ErrorTitle => "Erreur", "Error";
     SandboxTitle => "Bac à sable actif", "Sandbox is on";

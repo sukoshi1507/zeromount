@@ -92,6 +92,8 @@ pub enum Body {
     Demo(Box<crate::demo::DemoView>),
     /// The "USB drive" page while an image is presented: also painted entirely by itself.
     Live(Box<crate::demo::live::LiveView>),
+    /// The "disk activity" oscilloscope page.
+    Activity(Box<crate::demo::activity::ActivityView>),
     /// A question or password prompt. `input` is the number of typed characters, masked.
     Dialog { title: String, message: String, input: Option<usize>, status: Option<(String, Rgb)> },
 }
@@ -263,6 +265,10 @@ pub fn render(canvas: &mut Canvas, fonts: &Fonts, v: &View) {
         crate::demo::live::render(canvas, fonts, l);
         return;
     }
+    if let Body::Activity(a) = &v.body {
+        crate::demo::activity::render(canvas, fonts, a);
+        return;
+    }
     canvas.fill_rect(0, 0, SCREEN_W, SCREEN_H, BACKGROUND);
     let mut p = Painter { canvas, fonts };
     p.frame();
@@ -288,7 +294,7 @@ pub fn render(canvas: &mut Canvas, fonts: &Fonts, v: &View) {
         }
         Body::Status(s) => draw_status(&mut p, s),
         Body::Text(paras) => draw_text(&mut p, paras),
-        Body::Demo(_) | Body::Live(_) => {}
+        Body::Demo(_) | Body::Live(_) | Body::Activity(_) => {}
         Body::Dialog { title, message, input, status } => draw_dialog(&mut p, title, message, *input, status),
     }
     p.footer(&v.hints, v.banner.as_ref().map(|(m, e)| (m.as_str(), *e)));

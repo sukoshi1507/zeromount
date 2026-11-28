@@ -15,6 +15,8 @@ use zeromount_core::input::Key;
 use zeromount_core::paths::{Sys, UserDirs};
 use zeromount_core::root::{self, Outcome, RootJob};
 use zeromount_ui::i18n::{tr, Lang, Str};
+use zeromount_core::activity::{self, Meter};
+use zeromount_ui::demo::activity::ActivityView;
 use zeromount_ui::demo::live::{LiveState, LiveView};
 use zeromount_ui::demo::{self, DemoText, DemoView};
 use zeromount_ui::screens::{Body, HomeBanner, Para, Row, StatusBody, View};
@@ -51,6 +53,29 @@ enum Confirm {
     Delete(String),
     Erase,
 }
+
+/// What the "USB drive" page shows while an image is presented: the live 3D scene, the disk-activity oscilloscope or the
+/// plain text. T goes from one to the next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StatusView {
+    Live,
+    Scope,
+    Text,
+}
+
+impl StatusView {
+    fn next(self) -> Self {
+        match self {
+            StatusView::Live => StatusView::Scope,
+            StatusView::Scope => StatusView::Text,
+            StatusView::Text => StatusView::Live,
+        }
+    }
+}
+
+/// Samples kept for the disk-activity trace: four a second, about 37 seconds.
+const METER_SAMPLES: usize = 150;
+const METER_EVERY: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HelpKind {
@@ -139,8 +164,11 @@ pub struct App {
     last_images: Option<Instant>,
     last_blink: Instant,
     last_anim: Instant,
-    /// The USB drive page shows its plain text version instead of the live scene.
-    status_text: bool,
+    /// Which view the USB drive page shows.
+    status_view: StatusView,
+    /// Read speed of the presented image (its file, and the meter on its device).
+    meter: Option<(String, Meter)>,
+    last_meter: Instant,
     started: Instant,
     music: Option<(Track, Music)>,
     music_wanted: Option<Track>,
@@ -223,7 +251,9 @@ impl App {
             last_images: None,
             last_blink: Instant::now(),
             last_anim: Instant::now(),
-            status_text: false,
+            status_view: StatusView::Live,
+            meter: None,
+            last_meter: Instant::now(),
             started: Instant::now(),
             music: None,
             music_wanted: None,
@@ -331,7 +361,8 @@ impl App {
                 self.music = Music::start(track, offset).map(|m| (track, m));
             }
         }
-        let live = matches!(self.top(), Screen::Status) && self.status.mounted.is_some() && !self.status_text;
+        self.sample_meter(now);
+        let live = matches!(self.top(), Screen::Status) && self.status.mounted.is_some() && self.status_view != StatusView::Text;
         let animated = matches!(self.top(), Screen::Downloads(_) | Screen::Demo) || live;
         let running = !animated && self.downloads.any_active();
         // The live page is on screen for a long time while mounted: 12 frames a second is enough and kinder to the battery.
@@ -754,7 +785,7 @@ impl App {
             Key::Esc | Key::Left => self.back(),
             Key::Char('u') | Key::Char('U') | Key::Enter if mounted => self.stack.push(Screen::Confirm(Confirm::Unmount)),
             Key::Char('k') | Key::Char('K') if mounted && gadget::auto_unmount_in(&self.status).is_some() => self.request(Action::Keep),
-            Key::Char('t') | Key::Char('T') => self.status_text = !self.status_text,
+            Key::Char('t') | Key::Char('T') => self.status_view = self.status_view.next(),
             Key::Char('h') | Key::Char('H') => self.open_demo(),
             _ => {}
         }
@@ -1078,7 +1109,7 @@ impl App {
             "U {}   {}T {}   H {}   Esc {}",
             tr(l, Str::LUnmount),
             if timer.is_some() { format!("K {}   ", tr(l, Str::LStopTimer)) } else { String::new() },
-            tr(l, Str::LTextVersion),
+            tr(l, Str::LActivity),
             tr(l, Str::LHelp),
             tr(l, Str::LBack)
         );
@@ -1094,6 +1125,80 @@ impl App {
             timer,
             keys,
         }
+    }
+
+    /// Takes a sample of the image's read speed a few times a second while something is mounted.
+    fn sample_meter(&mut self, now: Instant) {
+        if self.demo {
+            return;
+        }
+        let Some(m) = &self.status.mounted else {
+            self.meter = None;
+            return;
+        };
+        let path = if m.path.is_empty() { self.dirs.files_drive().display().to_string() } else { m.path.clone() };
+        if self.meter.as_ref().is_none_or(|(p, _)| *p != path) {
+            self.meter = Some((path.clone(), Meter::new(std::path::Path::new(&path), METER_SAMPLES)));
+        }
+        if now.duration_since(self.last_meter) >= METER_EVERY {
+            self.last_meter = now;
+            let secs = now.duration_since(self.started).as_secs_f64();
+            if let Some((_, meter)) = &mut self.meter {
+                meter.sample(secs);
+            }
+            if matches!(self.top(), Screen::Status) && self.status_view == StatusView::Scope {
+                self.dirty = true;
+            }
+        }
+    }
+
+    /// The disk-activity page: the read speed of the presented image, as an oscilloscope.
+    fn activity_view(&self) -> ActivityView {
+        let (st, l) = (&self.status, self.lang);
+        let Some(m) = &st.mounted else { return ActivityView::default() };
+        let (state_label, state_color) = self.connection_summary();
+        let timer = self.unmount_timer();
+        let (history, max, rate, available) = match &self.meter {
+            Some((_, meter)) if meter.available() => {
+                let max = activity::nice_max(meter.peak());
+                let latest = meter.latest();
+                (meter.history(), max, if latest < 0.05 { "0 MB/s".to_string() } else { format!("{latest:.1} MB/s") }, true)
+            }
+            _ => (Vec::new(), 1.0, String::new(), false),
+        };
+        let keys = format!(
+            "U {}   {}T {}   H {}   Esc {}",
+            tr(l, Str::LUnmount),
+            if timer.is_some() { format!("K {}   ", tr(l, Str::LStopTimer)) } else { String::new() },
+            tr(l, Str::LTextVersion),
+            tr(l, Str::LHelp),
+            tr(l, Str::LBack)
+        );
+        ActivityView {
+            title: tr(l, Str::UsbDrive).to_uppercase(),
+            name: mounted_name(m, l),
+            detail: self.status_body().sub,
+            state_label,
+            state_color,
+            heading: tr(l, Str::ActHeading).to_string(),
+            history,
+            max,
+            rate_label: rate,
+            max_label: format!("max {max} MB/s"),
+            note: tr(l, Str::ActNone).to_string(),
+            keys,
+            available,
+            timer,
+        }
+    }
+
+    /// The auto-unmount countdown: its label and the fraction of the time that is left.
+    fn unmount_timer(&self) -> Option<(String, f32)> {
+        let (st, l) = (&self.status, self.lang);
+        gadget::auto_unmount_in(st).map(|secs| {
+            let total = (st.auto_minutes.max(1) as f32) * 60.0;
+            (format!("{} {}", tr(l, Str::UnmountsIn), time_left(secs)), secs as f32 / total)
+        })
     }
 
     fn setting_row(&self, item: SettingItem) -> Row {
@@ -1292,10 +1397,10 @@ impl App {
                     (Some(_), Some(_)) => vec![self.hint("U", Str::LUnmount), self.hint("K", Str::LStopTimer), self.hint("T", Str::LLiveVersion), self.hint("Esc", Str::LBack)],
                     (Some(_), None) => vec![self.hint("U", Str::LUnmount), self.hint("T", Str::LLiveVersion), self.hint("H", Str::LHelp), self.hint("Esc", Str::LBack)],
                 };
-                v.body = if self.status.mounted.is_some() && !self.status_text {
-                    Body::Live(Box::new(self.live_view(now)))
-                } else {
-                    Body::Status(self.status_body())
+                v.body = match (self.status.mounted.is_some(), self.status_view) {
+                    (true, StatusView::Live) => Body::Live(Box::new(self.live_view(now))),
+                    (true, StatusView::Scope) => Body::Activity(Box::new(self.activity_view())),
+                    _ => Body::Status(self.status_body()),
                 };
             }
             Screen::Demo => {
@@ -1369,7 +1474,27 @@ impl App {
             "mounted" => (vec![], st(Some(mounted(true)), "configured")),
             "ejected" => (vec![Screen::Status], st(Some(Mounted { ejected: true, ..mounted(false) }), "configured")),
             "status-text" => {
-                self.status_text = true;
+                self.status_view = StatusView::Text;
+                (vec![Screen::Status], st(Some(mounted(false)), "configured"))
+            }
+            "scope" => {
+                // A made-up boot: quiet, a burst of reads as the firmware loads the image, then a steady stream.
+                let history: Vec<f32> = (0..METER_SAMPLES)
+                    .map(|i| match i {
+                        0..=29 => 0.0,
+                        30..=44 => 4.0 + 6.0 * ((i as f32) * 1.3).sin().abs(),
+                        45..=59 => 0.5,
+                        _ => 9.0 + 6.0 * ((i as f32) * 0.45).sin() + 3.0 * ((i as f32) * 1.7).cos(),
+                    })
+                    .collect();
+                self.meter = Some((String::new(), Meter::with_history(history)));
+                self.status_view = StatusView::Scope;
+                (vec![Screen::Status], st(Some(mounted(false)), "configured"))
+            }
+            "scope-none" => {
+                // A device with no statistics: the scope stays empty and says so.
+                self.meter = None;
+                self.status_view = StatusView::Scope;
                 (vec![Screen::Status], st(Some(mounted(false)), "configured"))
             }
             "plug" => (vec![Screen::Status], st(Some(mounted(false)), "not attached")),
@@ -1403,4 +1528,21 @@ enum ImageOption {
     SetDefault,
     ClearDefault,
     Delete,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn t_goes_round_the_three_views() {
+        let mut v = StatusView::Live;
+        let seen: Vec<StatusView> = (0..4).map(|_| { let cur = v; v = v.next(); cur }).collect();
+        assert_eq!(seen, [StatusView::Live, StatusView::Scope, StatusView::Text, StatusView::Live]);
+    }
+
+    #[test]
+    fn the_trace_keeps_about_thirty_seven_seconds() {
+        assert_eq!(METER_SAMPLES as u128 * METER_EVERY.as_millis(), 37_500);
+    }
 }

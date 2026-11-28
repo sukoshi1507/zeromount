@@ -37,6 +37,11 @@ them). Rewrite of Mountable (python, s0liton, GPL-3.0) without a daemon and with
   fonts and the app. After moving that code out, the 67 reference frames (every screen, both languages, the demo over its
   whole length) were identical to the pixel and both tracks identical to the byte. Screens made with `--demo` have a
   frozen clock, so a capture is the same every time.
+- Disk-activity page (T on the USB drive page): zeromount-core/src/activity.rs samples the sectors-read counter of the
+  block device the image file lives on (st_dev -> /sys/dev/block/maj:min/stat, falling back on /sys/block/mmcblk0/stat)
+  four times a second; the scope is zeromount-ui demo/activity.rs on the crate's `scope::waveform`. NOT verified on the
+  device yet (it was offline): on a btrfs PC there is no per-device entry, the page then says "not available". Check on
+  the CardputerZero (ext4 on the SD) that the trace moves while a computer boots the image.
 - "How to connect" = demo (crates/zeromount-ui/src/demo.rs + zeromount-app/src/music.rs Track::Demo). Both share
   BPM and the 32-bar timeline (demo::SCENE_BARS), a test checks the scene starts fall on bar lines. Music goes through
   `pw-cat --raw` (PipeWire) with `aplay` as fallback; tracks are rendered once (OnceLock) and prewarmed at start

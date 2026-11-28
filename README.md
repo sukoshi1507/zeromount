@@ -56,6 +56,16 @@ safe to unmount). On top the image, its mode and the state; below, the auto-unmo
 the mount (stops the timer), `T` switches to the plain-text page, `H` shows the demo. It only knows what the USB
 controller says, not what the computer does with the drive. 12 frames a second, to spare the battery.
 
+## The disk-activity page
+
+On the *USB drive* page, `T` goes from the live scene to an **oscilloscope on the disk activity**: how fast the
+computer is reading the presented image, over the last 37 seconds. It is a real signal, not an animation: while an
+image is presented, the kernel reads it from the SD card for the computer and counts the sectors it reads from the
+device (`/sys/dev/block/<major>:<minor>/stat`); the app samples that counter four times a second. You see the burst when
+the firmware loads the image, then the stream as the computer boots. The scale rounds up to 1, 2, 5, 10, 20... MB/s.
+If the file's device has no statistics, the scope stays empty and says so. `T` once more gives the plain-text page.
+The trace is drawn with the oscilloscope of [zerostack-cardputer3d](https://github.com/sukoshi1507/zerostack-cardputer3d).
+
 ## Where things are
 
 | | |

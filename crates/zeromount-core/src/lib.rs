@@ -2,6 +2,7 @@
 //! ZeroMount logic, free of any screen: images, catalog, downloads, USB gadget control, the root helper runner,
 //! keyboard input and screenshots.
 
+pub mod activity;
 pub mod catalog;
 pub mod config;
 pub mod download;
