@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! ZeroMount for the CardputerZero: present disk images over USB.
 //!
-//!   zeromount [--png OUT.png] [--demo SCENE] [--lang fr|en] [--music-wav OUT.wav]
+//!   zeromount [--sudo sudo] [--png OUT.png] [--demo SCENE] [--lang fr|en] [--music-wav OUT.wav] [--bench]
 //!
 //! `--png` renders the first frame to a file and exits (no display, no keyboard); `--demo` fills the app with
 //! sample data (scenes: home mounted switch plug idle connected warning images options categories catalog detail
@@ -39,7 +39,10 @@ fn main() {
         std::fs::write(&out, music::wav(&music::render(track))).unwrap_or_else(|e| fail(&e.to_string()));
         return;
     }
-    let mut app = App::new(dirs, Sys::default(), lang);
+    // `--sudo sudo`: the launcher names the command used to get root, which is also how the OS learns from the
+    // `Exec` line that this app asks for root and must run outside its per-app sandbox.
+    let sudo = arg_value(&args, "--sudo");
+    let mut app = App::new(dirs, Sys::default(), lang, sudo.as_deref());
     if let Some(scene) = &demo {
         app.demo(scene);
         if let Some(t) = arg_value(&args, "--t").and_then(|s| s.parse().ok()) {

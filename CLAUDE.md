@@ -11,7 +11,14 @@ them). Rewrite of Mountable (python, s0liton, GPL-3.0) without a daemon and with
   device with another glibc (device 2.41, host 2.44). xz/bzip2 unpack through the system tools.
 - Mount state lives in configfs; the helper also writes /run/zeromount (presented, mounted-at, auto-minutes,
   timer-off) so the app can read everything without root. Auto-unmount = transient systemd timer `zeromount-auto`.
-- Warnings to keep (from Mountable's README/UI): Host/Slave switch on the left side above the USB-A port must be flipped
+- The Host/Slave switch CANNOT be detected on the CardputerZero: Mountable's rule (devices on the internal USB bus
+  mean HOST) is wrong there (an on-board hub + Ethernet chip, 05e3:0610 / 0fe6:9900, stay listed with the switch on
+  SLAVE, with the gadget bound and a computer connected). Checked 2026-11-28. Only the UDC state is reliable
+  (`configured`/`suspended` = a computer is talking to us); the app reminds instead of detecting.
+- Gh0st OS runs each app in a bwrap sandbox (NoNewPrivs=1, sudo useless) unless a word of the `Exec` line is sudo/pkexec/
+  doas/su/run0/gksudo (apps.rs runs_as_root): our Exec is `zeromount-cardputer --sudo sudo` and the app really uses it.
+  build-deb.sh fails if that word is lost. The app also detects NoNewPrivs and explains.
+- Warnings to keep (from Mountable README/UI): the slider above the USB-A port (HUB vs USB (CM0), see the sticker; a horizontal slider on the ports edge, photo from the user 2026-11-28) must be at USB (CM0), the screen side
   towards the top (SLAVE); the cable goes in the right-hand USB-C port; states not plugged / connected / idle / ejected.
 - Test: `mise x rust@stable -- cargo test --release`. Screens: `target/release/zeromount --demo <scene> --png out.png`.
 - Package: `mise x rust@stable -- packaging/build-deb.sh` (aarch64 target + aarch64-linux-gnu-gcc).

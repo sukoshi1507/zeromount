@@ -15,7 +15,28 @@ use zeroize::Zeroize;
 pub enum Outcome {
     Ok(Value),
     PasswordRefused,
+    /// sudo refused to run because the app is in a sandbox that sets "no new privileges".
+    Sandboxed,
     Failed(String),
+}
+
+/// True when this process may not gain privileges (`NoNewPrivs: 1`), as in the OS's per-app sandbox: sudo cannot
+/// give root there.
+pub fn no_new_privs() -> bool {
+    std::fs::read_to_string("/proc/self/status").map(|t| parse_no_new_privs(&t)).unwrap_or(false)
+}
+
+fn parse_no_new_privs(status: &str) -> bool {
+    status.lines().find_map(|l| l.strip_prefix("NoNewPrivs:")).is_some_and(|v| v.trim() == "1")
+}
+
+/// The command used to get root: "sudo", or the path given with `--sudo` when it is a sudo. The launcher passes
+/// `--sudo sudo` so that the OS knows from the `Exec` line that this app asks for root.
+pub fn sudo_command(requested: Option<&str>) -> String {
+    match requested {
+        Some(c) if std::path::Path::new(c).file_name().is_some_and(|n| n == "sudo") => c.to_owned(),
+        _ => "sudo".to_owned(),
+    }
 }
 
 pub struct RootJob {
@@ -46,6 +67,9 @@ pub fn interpret(status_ok: bool, stdout: &str, stderr: &str) -> Outcome {
         };
     }
     let e = stderr.to_lowercase();
+    if e.contains("no new privileges") {
+        return Outcome::Sandboxed;
+    }
     if e.contains("try again") || e.contains("incorrect password") || e.contains("no password was provided") || e.contains("authentication failure") {
         return Outcome::PasswordRefused;
     }
@@ -63,8 +87,8 @@ pub fn interpret(status_ok: bool, stdout: &str, stderr: &str) -> Outcome {
 }
 
 /// Runs `sudo -S -k -p "" HELPER args...` on its own thread. `password` is wiped before this returns.
-pub fn spawn(password: &mut String, args: &[&str], timeout: Duration) -> RootJob {
-    spawn_command(Command::new("sudo"), &["-S", "-k", "-p", "", HELPER], password, args, timeout)
+pub fn spawn(sudo: &str, password: &mut String, args: &[&str], timeout: Duration) -> RootJob {
+    spawn_command(Command::new(sudo), &["-S", "-k", "-p", "", HELPER], password, args, timeout)
 }
 
 pub fn spawn_command(mut cmd: Command, prefix: &[&str], password: &mut String, args: &[&str], timeout: Duration) -> RootJob {
@@ -126,6 +150,8 @@ mod tests {
         assert_eq!(interpret(false, "", "Sorry, try again.\nsudo: no password was provided\n"), Outcome::PasswordRefused);
         assert_eq!(interpret(false, "", "sukoshi is not in the sudoers file."), Outcome::Failed("this user may not use sudo".into()));
         assert_eq!(interpret(false, "", ""), Outcome::Failed("could not run the helper".into()));
+        let boxed = "sudo: The \"no new privileges\" flag is set, which prevents sudo from running as root.\nsudo: If sudo is running in a container, you may need to adjust the container configuration to disable the flag.\n";
+        assert_eq!(interpret(false, "", boxed), Outcome::Sandboxed);
         assert_eq!(interpret(true, "", ""), Outcome::Failed("the helper gave no answer".into()));
     }
 
@@ -159,5 +185,21 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(job.result, Some(Outcome::Failed("timed out".into())));
+    }
+
+    #[test]
+    fn the_sandbox_flag_is_read_from_proc_status() {
+        assert!(parse_no_new_privs("Name:\tx\nNoNewPrivs:\t1\nSeccomp:\t0\n"));
+        assert!(!parse_no_new_privs("Name:\tx\nNoNewPrivs:\t0\n"));
+        assert!(!parse_no_new_privs("Name:\tx\n"));
+    }
+
+    #[test]
+    fn only_a_sudo_is_accepted_as_the_elevation_command() {
+        assert_eq!(sudo_command(None), "sudo");
+        assert_eq!(sudo_command(Some("sudo")), "sudo");
+        assert_eq!(sudo_command(Some("/usr/bin/sudo")), "/usr/bin/sudo");
+        assert_eq!(sudo_command(Some("rm")), "sudo", "anything else is ignored");
+        assert_eq!(sudo_command(Some("/tmp/evil")), "sudo");
     }
 }

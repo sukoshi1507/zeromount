@@ -59,16 +59,14 @@ pub struct DemoText {
     pub hints: String,
     pub host: String,
     pub slave: String,
-    pub switch_host: String,
-    pub switch_ok: String,
+    /// A reminder shown top right (the switch cannot be read by the app).
+    pub reminder: String,
     pub boot_menu: [String; 3],
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct DemoView {
     pub t: f32,
-    /// The Host/Slave switch is on HOST right now.
-    pub host_switch: bool,
     pub text: DemoText,
 }
 
@@ -245,13 +243,15 @@ struct Scene {
     cam: Camera,
     faces: Vec<Face>,
     light: V3,
+    /// Subtracted from the depth of the faces added next, so details stuck on a big face are painted after it.
+    bias: f32,
 }
 
 const CORNERS: [[usize; 4]; 6] = [[0, 2, 6, 4], [1, 3, 7, 5], [0, 1, 5, 4], [2, 3, 7, 6], [0, 1, 3, 2], [4, 5, 7, 6]];
 
 impl Scene {
     fn new(cam: Camera) -> Scene {
-        Scene { cam, faces: Vec::with_capacity(96), light: v3(-0.5, 0.7, -0.6).norm() }
+        Scene { cam, faces: Vec::with_capacity(96), light: v3(-0.5, 0.7, -0.6).norm(), bias: 0.0 }
     }
 
     /// A box of `size` centred on `center` (model space), moved by the model transform.
@@ -274,7 +274,7 @@ impl Scene {
                 continue; // facing away, or too close to the camera
             }
             let lit = 0.30 + 0.70 * n.dot(self.light).max(0.0);
-            self.faces.push(Face { v, c: shade(col, lit), depth: mid.z });
+            self.faces.push(Face { v, c: shade(col, lit), depth: mid.z - self.bias });
         }
     }
 
@@ -511,80 +511,98 @@ fn scene_title(c: &mut Canvas, f: &Fonts, v: &DemoView, lt: f32, kick: f32) {
     f.draw(c, &v.text.tagline, 14 + slide, 100, 9, false, 0xa8b4c8);
 }
 
-/// A big slab standing for one side of the device, with its port (and, on the left, the Host/Slave switch). The
-/// real device is much smaller than this; exaggerating the details is what makes them readable on a tiny screen.
-/// `right` puts the USB-C port on the +x face, otherwise the USB-A port and the switch are on the -x face.
-fn side_panel(s: &mut Scene, m: &Xf, right: bool, switch_up: f32) {
-    s.cuboid(V3::default(), v3(0.5, 2.5, 1.9), 0x2b303b, m);
-    s.cuboid(v3(0.0, 1.0, 0.0), v3(0.52, 0.5, 1.92), 0x3a4150, m); // the top edge, lighter
-    let side = if right { 1.0 } else { -1.0 };
-    let x = side * 0.25;
-    if right {
-        s.cuboid(v3(x, -0.2, 0.0), v3(0.10, 0.30, 0.80), SILVER, m);
-        s.cuboid(v3(x + 0.02, -0.2, 0.0), v3(0.06, 0.18, 0.66), 0x06070a, m);
-    } else {
-        s.cuboid(v3(x, -0.55, 0.0), v3(0.10, 0.44, 0.9), SILVER, m);
-        s.cuboid(v3(x - 0.02, -0.55, 0.0), v3(0.06, 0.28, 0.74), 0x06070a, m);
-        // The switch: a track above the port and a knob that slides up to SLAVE.
-        s.cuboid(v3(x, 0.55, 0.0), v3(0.07, 1.15, 0.28), 0x0d0f14, m);
-        let ky = 0.20 + 0.70 * switch_up;
-        s.cuboid(v3(x - 0.07, ky, 0.0), v3(0.14, 0.30, 0.22), if switch_up > 0.5 { 0x7fd48a } else { YELLOW }, m);
-    }
+/// The edge of the device that carries the ports, seen face on (this is the photo of the real thing): the USB-C
+/// port in the light upper shell, the blue USB-A port below it with the tiny slider in its slot just above, the
+/// sticker with the two positions, and the network port. The screen is on the left. Drawn larger than life, since
+/// the details are tiny on the real unit. `slide` is 0 with the slider at the HUB end (right) and 1 at the
+/// USB (CM0) end (left, towards the screen), which is the position that lets the unit act as a drive.
+fn ports_edge(s: &mut Scene, m: &Xf, slide: f32) {
+    let z = -0.36; // the face
+    s.bias = 0.0;
+    s.cuboid(v3(0.0, -0.05, 0.0), v3(3.4, 1.0, 0.72), 0x3b404a, m); // lower, dark shell
+    s.cuboid(v3(0.0, 0.80, 0.0), v3(3.4, 0.64, 0.72), 0xcfd2d8, m); // upper, light shell
+    s.bias = 3.0; // everything below is stuck on the shells
+    // USB-C, top left.
+    s.cuboid(v3(-1.0, 0.80, z - 0.01), v3(0.62, 0.22, 0.04), 0x15171c, m);
+    s.cuboid(v3(-1.0, 0.80, z - 0.03), v3(0.50, 0.12, 0.04), 0x050608, m);
+    // USB-A: a steel housing, the dark mouth and the blue tongue.
+    s.cuboid(v3(-1.0, -0.12, z - 0.01), v3(1.0, 0.44, 0.04), SILVER, m);
+    s.cuboid(v3(-1.0, -0.12, z - 0.03), v3(0.9, 0.34, 0.04), 0x05070a, m);
+    s.cuboid(v3(-1.0, -0.19, z - 0.05), v3(0.78, 0.12, 0.04), 0x2c6fe0, m);
+    // The slider's slot, just above the port, and its knob.
+    s.cuboid(v3(-1.0, 0.255, z - 0.02), v3(0.78, 0.13, 0.04), 0x0b0c10, m);
+    let kx = -1.0 + 0.24 - 0.48 * slide;
+    s.cuboid(v3(kx, 0.255, z - 0.06), v3(0.28, 0.10, 0.07), if slide > 0.5 { 0x7fd48a } else { 0xe8e0c8 }, m);
+    // The sticker under the ports, and the network port on the right.
+    s.cuboid(v3(-0.05, -0.38, z - 0.01), v3(1.9, 0.20, 0.02), 0xe0e3e8, m);
+    s.cuboid(v3(1.15, -0.05, z - 0.01), v3(0.80, 0.56, 0.04), 0xb9bfca, m);
+    s.cuboid(v3(1.15, -0.05, z - 0.03), v3(0.66, 0.42, 0.04), 0x07080b, m);
+    s.bias = 0.0;
 }
 
 fn scene_switch(c: &mut Canvas, f: &Fonts, v: &DemoView, lt: f32, kick: f32) {
     let t = v.t;
-    let cam = Camera { yaw: 0.0, pitch: 0.0, pivot: V3::default(), dist: 4.6, focal: 150.0, cx: 98.0, cy: 78.0 };
+    let cam = Camera { yaw: 0.0, pitch: 0.0, pivot: V3::default(), dist: 4.3, focal: 150.0, cx: 90.0, cy: 92.0 };
     let mut s = Scene::new(cam);
-    let m = Xf { yaw: -0.85 + (t * 0.6).sin() * 0.22, pitch: -0.12, roll: 0.0, pos: V3::default() };
+    let m = Xf { yaw: (t * 0.6).sin() * 0.28, pitch: -0.10, roll: 0.0, pos: V3::default() };
     let cycle = lt % 6.4;
-    let up = smooth(1.4, 2.4, cycle) - smooth(5.4, 6.3, cycle);
-    side_panel(&mut s, &m, false, up);
+    let slide = smooth(1.4, 2.4, cycle) - smooth(5.4, 6.3, cycle);
+    ports_edge(&mut s, &m, slide);
     s.paint(c);
-    // HOST at the bottom of the track, SLAVE at the top, and an arrow showing the way.
-    let top = s.screen(&m, v3(-0.25, 1.1, 0.0));
-    let bottom = s.screen(&m, v3(-0.25, 0.1, 0.0));
-    let (slave_col, host_col) = if up > 0.5 { (0x7fd48a, 0x8896ad) } else { (0x8896ad, 0xff8a4d) };
-    f.draw(c, &v.text.slave, (top.0 - 58).max(4), top.1 - 6, 11, true, slave_col);
-    f.draw(c, &v.text.host, (bottom.0 - 50).max(4), bottom.1 + 4, 11, true, host_col);
+    // The sticker's two positions, written where the sticker is.
+    let sticker = s.screen(&m, v3(-0.05, -0.38, -0.38));
+    let label = "<- USB (CM0)        HUB ->";
+    let w = f.width(label, 8, true);
+    f.draw(c, label, sticker.0 - w / 2, sticker.1 - 5, 8, true, 0x1a1d24);
+    // Above the whole edge: SLAVE at the left end of the slider's travel, HOST at the right end, and an arrow
+    // between them pointing the way (left, towards the screen).
+    let left = s.screen(&m, v3(-1.45, 1.14, -0.36));
+    let right = s.screen(&m, v3(-0.05, 1.14, -0.36));
+    let row = left.1.min(right.1) - 15;
+    let (slave_col, host_col) = if slide > 0.5 { (0x7fd48a, 0x8896ad) } else { (0x8896ad, 0xff8a4d) };
+    let sw = f.width(&v.text.slave, 10, true);
+    f.draw(c, &v.text.slave, left.0 - sw + 4, row, 10, true, slave_col);
+    f.draw(c, &v.text.host, right.0 + 4, row, 10, true, host_col);
+    // The arrow, bobbing to the left, between the two words.
     let bob = ((t * 5.0).sin() * 3.0) as i32;
-    let ax = (top.0 - 46).max(6);
-    let ay = top.1 + 14 + bob;
     let col = mix(0x3d9bff, 0xffffff, kick * 0.5);
-    for i in 0..9 {
-        c.fill_rect(ax + 9 - i, ay + i, 1 + 2 * i, 1, col);
+    let mid = (left.0 + right.0) / 2 + 4 + bob;
+    let ay = row + 6;
+    for i in 0..5 {
+        c.fill_rect(mid - 14 + i, ay - i, 1, 2 * i + 1, col);
     }
-    c.fill_rect(ax + 6, ay + 9, 7, 12, col);
+    c.fill_rect(mid - 9, ay - 1, 24, 3, col);
     step_panel(c, f, 1, &v.text.steps[0].0, &v.text.steps[0].1, t, 0xffa020);
 }
 
 fn scene_port(c: &mut Canvas, f: &Fonts, v: &DemoView, lt: f32, kick: f32) {
     let t = v.t;
-    let cam = Camera { yaw: 0.0, pitch: 0.0, pivot: v3(1.0, 0.0, 0.0), dist: 5.4, focal: 150.0, cx: 92.0, cy: 80.0 };
+    let cam = Camera { yaw: 0.0, pitch: 0.0, pivot: v3(-0.4, 0.0, -0.3), dist: 4.6, focal: 150.0, cx: 92.0, cy: 80.0 };
     let mut s = Scene::new(cam);
-    let m = Xf { yaw: 0.85 + (t * 0.6).sin() * 0.2, pitch: -0.10, roll: 0.0, pos: V3::default() };
-    side_panel(&mut s, &m, true, 0.0);
-    // The plug slides in from the side, waits, and comes out again.
+    let m = Xf { yaw: 0.55 + (t * 0.6).sin() * 0.18, pitch: -0.18, roll: 0.0, pos: V3::default() };
+    ports_edge(&mut s, &m, 1.0);
+    // The plug comes straight at the USB-C port, waits there, then backs off.
     let cycle = lt % 6.4;
-    let d = 0.10 + 1.9 * (1.0 - smooth(0.8, 3.0, cycle) + smooth(5.2, 6.3, cycle)).clamp(0.0, 1.0);
-    let px = 0.30 + d;
-    s.cuboid(v3(px, -0.2, 0.0), v3(0.46, 0.16, 0.62), SILVER, &m);
-    s.cuboid(v3(px + 0.55, -0.2, 0.0), v3(0.64, 0.34, 0.80), 0x1a1d24, &m);
-    // The cable: a short chain of cubes hanging away from the plug.
-    for i in 0..12 {
-        let k = i as f32 / 11.0;
-        let sag = (k * PI).sin() * 0.45;
-        let p = v3(px + 0.9 + k * 1.7, -0.2 - sag - k * 0.5, k * 0.6);
-        s.cuboid(p, v3(0.16, 0.16, 0.16), 0xd0d6e2, &m);
+    let d = 0.02 + 1.7 * (1.0 - smooth(0.8, 3.0, cycle) + smooth(5.2, 6.3, cycle)).clamp(0.0, 1.0);
+    let zp = -0.40 - d;
+    s.bias = 3.0;
+    s.cuboid(v3(-1.0, 0.80, zp), v3(0.46, 0.14, 0.42), SILVER, &m);
+    s.cuboid(v3(-1.0, 0.80, zp - 0.50), v3(0.62, 0.30, 0.62), 0x1a1d24, &m);
+    // The cable: a chain of cubes sagging away from the plug.
+    for i in 0..10 {
+        let k = i as f32 / 9.0;
+        let p = v3(-1.0 - k * 0.5, 0.80 - (k * PI).sin() * 0.25 - k * 0.55, zp - 0.95 - k * 1.1);
+        s.cuboid(p, v3(0.15, 0.15, 0.15), 0xd0d6e2, &m);
     }
+    s.bias = 0.0;
     s.paint(c);
     let inserted = smooth(2.6, 3.0, cycle) - smooth(5.2, 5.5, cycle);
     if inserted > 0.5 {
-        let tip = s.screen(&m, v3(0.30, -0.2, 0.0));
-        let r = 8 + (kick * 5.0) as i32;
-        for a in 0..32 {
-            let ang = a as f32 * TAU / 32.0;
-            c.set(tip.0 + (ang.cos() * r as f32) as i32, tip.1 + (ang.sin() * r as f32) as i32, 0x7fd48a);
+        let tip = s.screen(&m, v3(-1.0, 0.80, -0.38));
+        let r = 12 + (kick * 5.0) as i32;
+        for a in 0..40 {
+            let ang = a as f32 * TAU / 40.0;
+            c.set(tip.0 + (ang.cos() * r as f32) as i32, tip.1 + (ang.sin() * r as f32) as i32 / 2, 0x7fd48a);
         }
     }
     step_panel(c, f, 2, &v.text.steps[1].0, &v.text.steps[1].1, t, 0x3de8ff);
@@ -660,12 +678,8 @@ pub fn render(c: &mut Canvas, f: &Fonts, v: &DemoView) {
         3 => scene_boot(c, f, &view, lt, kick),
         _ => scene_thanks(c, f, &view, lt, kick),
     }
-    // The live state of the switch, top right; blinking orange while it is still on HOST.
-    let (msg, col) = if v.host_switch {
-        (v.text.switch_host.as_str(), if (t * 3.0).fract() < 0.6 { 0xff8a4d } else { 0x7a3a1a })
-    } else {
-        (v.text.switch_ok.as_str(), 0x7fd48a)
-    };
+    // The switch cannot be read by the app, so the badge is a reminder, not a status.
+    let (msg, col) = (v.text.reminder.as_str(), 0xffd23d);
     let w = f.width(msg, 9, true);
     c.fill_rect(SCREEN_W - w - 10, 2, w + 8, 13, 0x05060c);
     f.draw(c, msg, SCREEN_W - w - 6, 3, 9, true, col);
@@ -694,8 +708,7 @@ mod tests {
             hints: "<- -> scenes  Esc back".into(),
             host: "HOST".into(),
             slave: "SLAVE".into(),
-            switch_host: "SWITCH ON HOST".into(),
-            switch_ok: "SWITCH OK".into(),
+            reminder: "SWITCH: UP = SLAVE".into(),
             boot_menu: ["Internal disk".into(), "ZeroMount".into(), "Network".into()],
         }
     }
@@ -773,19 +786,17 @@ mod tests {
         let Ok(f) = Fonts::load(Lang::En) else { return }; // skipped without Noto CJK
         let starts = scene_starts();
         for (i, st) in starts.iter().enumerate() {
-            for host in [false, true] {
-                let mut c = Canvas::new(SCREEN_W, SCREEN_H, 0);
-                render(&mut c, &f, &DemoView { t: st + 2.7, host_switch: host, text: text() });
-                let lit = (0..SCREEN_H).flat_map(|y| (0..SCREEN_W).map(move |x| (x, y))).filter(|(x, y)| c.get(*x, *y).unwrap_or(0) > 0x303030).count();
-                assert!(lit > 500, "scene {i} looks empty ({lit} bright pixels)");
-            }
+            let mut c = Canvas::new(SCREEN_W, SCREEN_H, 0);
+            render(&mut c, &f, &DemoView { t: st + 2.7, text: text() });
+            let lit = (0..SCREEN_H).flat_map(|y| (0..SCREEN_W).map(move |x| (x, y))).filter(|(x, y)| c.get(*x, *y).unwrap_or(0) > 0x303030).count();
+            assert!(lit > 500, "scene {i} looks empty ({lit} bright pixels)");
         }
     }
 
     #[test]
     fn the_demo_is_fast_enough_for_a_small_cpu() {
         let Ok(f) = Fonts::load(Lang::En) else { return };
-        let v = DemoView { t: 0.0, host_switch: false, text: text() };
+        let v = DemoView { t: 0.0, text: text() };
         let mut c = Canvas::new(SCREEN_W, SCREEN_H, 0);
         let start = std::time::Instant::now();
         for i in 0..60 {

@@ -41,13 +41,17 @@ cat > "$STAGE/usr/share/APPLaunch/applications/zeromount-cardputer.desktop" <<DE
 Type=Application
 Name=ZeroMount
 Comment=Present disk images over USB
-Exec=/usr/bin/zeromount-cardputer
+Exec=/usr/bin/zeromount-cardputer --sudo sudo
 $ICON
 Terminal=false
 Categories=System;Utility;
 StartupNotify=false
 DESKTOP
 chmod 644 "$STAGE/usr/share/APPLaunch/applications/zeromount-cardputer.desktop"
+# The app needs sudo, and Gh0st OS runs an app outside its per-app sandbox (where sudo cannot give root) only when a
+# word of its Exec line is sudo: --sudo names the command the app really uses. Fail the build if that is lost.
+grep -Eq '^Exec=.*[[:space:]]sudo([[:space:]]|$)' "$STAGE/usr/share/APPLaunch/applications/zeromount-cardputer.desktop" || {
+    echo "the Exec line must contain a sudo word (see the comment above)" >&2; exit 1; }
 install -m 644 "$ROOT/README.md" "$STAGE/usr/share/doc/zeromount-cardputer/README.md"
 install -m 644 "$ROOT/LICENSE" "$STAGE/usr/share/doc/zeromount-cardputer/copyright"
 

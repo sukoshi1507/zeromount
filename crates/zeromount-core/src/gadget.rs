@@ -40,19 +40,6 @@ pub fn find_udc(sys: &Sys) -> Option<String> {
     names.into_iter().next()
 }
 
-/// Devices on the unit's own USB bus. The internal hub is only connected to the SoC when the Host/Slave switch is
-/// set to Host, so any device here means the port cannot act as a drive.
-pub fn host_devices(sys: &Sys) -> Vec<String> {
-    let Ok(rd) = fs::read_dir(&sys.usb_devices) else { return Vec::new() };
-    let mut found: Vec<String> = rd
-        .flatten()
-        .filter(|e| !e.file_name().to_string_lossy().starts_with("usb") && e.path().join("idVendor").exists())
-        .map(|e| format!("{}:{}", read(e.path().join("idVendor")), read(e.path().join("idProduct"))))
-        .collect();
-    found.sort();
-    found
-}
-
 /// Seconds since boot, suspend included; unlike the wall clock it survives time changes.
 pub fn uptime() -> f64 {
     let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
@@ -75,8 +62,6 @@ pub struct Mounted {
 pub struct Status {
     pub udc: Option<String>,
     pub udc_state: String,
-    /// The Host/Slave switch is on Host: the port cannot act as a drive.
-    pub host_switch: bool,
     pub mounted: Option<Mounted>,
     pub mounted_secs: Option<f64>,
     pub auto_minutes: u32,
@@ -139,7 +124,6 @@ pub fn status(sys: &Sys) -> Status {
     Status {
         udc,
         udc_state,
-        host_switch: !host_devices(sys).is_empty(),
         mounted_secs: mounted.as_ref().and(mounted_secs),
         mounted,
         auto_minutes: read(sys.auto_minutes()).parse().unwrap_or(0),
@@ -328,14 +312,12 @@ mod tests {
         let sys = Sys {
             configfs: t.path().join("config"),
             udc_class: t.path().join("udc"),
-            usb_devices: t.path().join("usb"),
             run: t.path().join("run"),
             real: false,
         };
         fs::create_dir_all(sys.gadgets()).unwrap();
         fs::create_dir_all(sys.udc_class.join("fe980000.usb")).unwrap();
         fs::write(sys.udc_class.join("fe980000.usb/state"), "configured\n").unwrap();
-        fs::create_dir_all(&sys.usb_devices).unwrap();
         (t, sys)
     }
 
@@ -351,7 +333,7 @@ mod tests {
         let s = status(&sys);
         assert_eq!(s.udc.as_deref(), Some("fe980000.usb"));
         assert_eq!(s.udc_state, "configured");
-        assert!(!s.host_switch && s.mounted.is_none());
+        assert!(s.mounted.is_none());
         assert_eq!(auto_unmount_in(&s), None);
     }
 
@@ -421,20 +403,8 @@ mod tests {
     }
 
     #[test]
-    fn host_switch_is_seen_from_devices_on_the_bus() {
-        let (_t, sys) = fake();
-        let dev = sys.usb_devices.join("1-1");
-        fs::create_dir_all(&dev).unwrap();
-        fs::write(dev.join("idVendor"), "0951\n").unwrap();
-        fs::write(dev.join("idProduct"), "1666\n").unwrap();
-        fs::create_dir_all(sys.usb_devices.join("usb1")).unwrap(); // root hubs are ignored
-        assert_eq!(host_devices(&sys), ["0951:1666"]);
-        assert!(status(&sys).host_switch);
-    }
-
-    #[test]
     fn auto_unmount_countdown_rules() {
-        let base = Status { udc: None, udc_state: String::new(), host_switch: false, mounted: Some(Mounted { path: "x".into(), mode: Mode::Disk, writable: false, files_drive: false, ejected: false }), mounted_secs: Some(600.0), auto_minutes: 60, timer_off: false };
+        let base = Status { udc: None, udc_state: String::new(), mounted: Some(Mounted { path: "x".into(), mode: Mode::Disk, writable: false, files_drive: false, ejected: false }), mounted_secs: Some(600.0), auto_minutes: 60, timer_off: false };
         assert_eq!(auto_unmount_in(&base), Some(3000));
         assert_eq!(auto_unmount_in(&Status { timer_off: true, ..base.clone() }), None);
         assert_eq!(auto_unmount_in(&Status { auto_minutes: 0, ..base.clone() }), None);

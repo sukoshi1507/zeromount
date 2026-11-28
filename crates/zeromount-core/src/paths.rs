@@ -43,7 +43,6 @@ impl UserDirs {
 pub struct Sys {
     pub configfs: PathBuf,
     pub udc_class: PathBuf,
-    pub usb_devices: PathBuf,
     pub run: PathBuf,
     /// False in tests: no modprobe, mount or systemctl, and plain directories stand in for configfs.
     pub real: bool,
@@ -54,7 +53,6 @@ impl Default for Sys {
         Self {
             configfs: "/sys/kernel/config".into(),
             udc_class: "/sys/class/udc".into(),
-            usb_devices: "/sys/bus/usb/devices".into(),
             run: "/run/zeromount".into(),
             real: true,
         }

@@ -57,10 +57,8 @@ strings! {
     Downloads => "Téléchargements", "Downloads";
     Settings => "Réglages", "Settings";
     HowToConnect => "Comment connecter", "How to connect";
-    SwitchWarning => "⚠ Interrupteur sur HOST : voir Comment connecter", "⚠ Switch on HOST: see How to connect";
     Finished => "terminés", "finished";
     // Connection summaries
-    SumFlip => "Mettre l'interrupteur sur SLAVE", "Flip switch to SLAVE";
     SumEjected => "Éjecté par l'ordinateur", "Ejected by computer";
     SumConnected => "Connecté à l'ordinateur", "Connected to computer";
     SumIdle => "Connecté, ordinateur au repos", "Connected, computer idle";
@@ -73,8 +71,6 @@ strings! {
     Writable => "modifiable", "writable";
     ReadOnly => "lecture seule", "read-only";
     WithFilesDrive => "+ disque de fichiers", "+ files drive";
-    FlipTitle => "Basculez l'interrupteur", "Flip the switch";
-    FlipBody => "Interrupteur Host/Slave, à gauche au-dessus du port USB-A : poussez-le vers le HAUT (SLAVE).", "Host/Slave switch, left side above the USB-A port: flip it towards the TOP (SLAVE).";
     EjectedTitle => "Éjecté", "Ejected";
     EjectedBody => "L'ordinateur a éjecté le disque. Vous pouvez démonter sans risque.", "The computer has ejected the drive. It is safe to unmount.";
     ConnectedTitle => "Connecté", "Connected";
@@ -82,7 +78,7 @@ strings! {
     IdleTitle => "Connecté, au repos", "Connected, idle";
     IdleBody => "L'ordinateur est éteint ou en veille. Allumez-le et choisissez le disque dans le menu de démarrage.", "The computer is off or asleep. Power it on and choose the drive in the boot menu.";
     PlugTitle => "Branchez l'USB", "Plug in USB";
-    PlugBody => "Reliez le port USB-C de droite à l'ordinateur.", "Connect the right-hand USB-C port to the computer.";
+    PlugBody => "Reliez le port USB-C à l'ordinateur. Rien ? Vérifiez le curseur : côté écran (SLAVE).", "Connect the USB-C port to the computer. Nothing? Check the slider: screen side (SLAVE).";
     UnmountsIn => "démontage dans", "unmounts in";
     TimerOff => "minuteur coupé", "timer off";
     // Keys
@@ -175,6 +171,11 @@ strings! {
     AskErase => "Effacer le disque de fichiers ?", "Erase the files drive?";
     AskEraseBody => "Crée un disque vide avec le format et la taille actuels. Tout son contenu est effacé.", "Create a new, empty files drive with the current format and size? Everything on it is erased.";
     Yes => "Oui", "Yes";
+    // Messages
+    ErrorTitle => "Erreur", "Error";
+    SandboxTitle => "Bac à sable actif", "Sandbox is on";
+    SandboxBody => "Gh0st OS lance cette app dans un bac à sable, qui empêche sudo de donner les droits root. Ouvrez Réglages > Apps > ZeroMount, désactivez Isolation, puis relancez ZeroMount. Installée depuis le Store, l'app est marquée « root » et n'a pas ce souci.", "Gh0st OS runs this app in a sandbox, which stops sudo from giving root. Open Settings > Apps > ZeroMount, turn Isolation off, then start ZeroMount again. Installed from the Store, the app is marked \"root\" and does not have this problem.";
+    SandboxWarning => "⚠ Bac à sable : sudo bloqué (voir l'aide)", "⚠ Sandbox: sudo is blocked (see help)";
     // Toasts
     ToastMounted => "Monté", "Mounted";
     ToastUnmounted => "Démonté", "Unmounted";
@@ -191,24 +192,22 @@ strings! {
     ToastDownloadStarted => "Téléchargement lancé : il continue en arrière-plan", "Download started: it continues in the background";
     // Help
     HelpTitle => "Comment connecter", "How to connect";
-    HelpSwitch => "1. Interrupteur : sur le côté gauche, juste au-dessus du port USB-A, un minuscule interrupteur Host/Slave. Poussez-le vers le HAUT de l'appareil (SLAVE). C'est OBLIGATOIRE.", "1. Switch: on the left side, just above the USB-A port, there is a tiny Host/Slave switch. Flip it towards the TOP of the device (SLAVE). This is REQUIRED.";
-    HelpPort => "2. Port : reliez le port USB-C de droite à l'ordinateur avec un câble de données.", "2. Port: connect the right-hand USB-C port to the computer with a data cable.";
+    HelpSwitch => "1. Curseur : sur la tranche du port USB-A, un minuscule curseur est juste au-dessus du port. Glissez-le vers le côté de l'écran (repère « USB (CM0) » de l'autocollant). C'est SLAVE, et c'est OBLIGATOIRE.", "1. Slider: on the USB-A edge, a tiny slider sits just above the port. Slide it towards the screen side (the « USB (CM0) » mark on the sticker). That is SLAVE, and it is REQUIRED.";
+    HelpPort => "2. Port : reliez le port USB-C à l'ordinateur avec un câble de données.", "2. Port: connect the USB-C port to the computer with a data cable.";
     HelpBoot => "3. Démarrage : allumez l'ordinateur et choisissez le disque dans son menu de démarrage.", "3. Boot: power the computer on and pick the drive in its boot menu.";
-    HelpHost => "L'interrupteur est actuellement sur HOST.", "The switch is currently on HOST.";
     // The "How to connect" demo
     DemoSub => "COMMENT CONNECTER", "HOW TO CONNECT";
     DemoTagline => "des images disque en USB", "disk images over USB";
-    DemoS1T => "INTERRUPTEUR", "SWITCH";
-    DemoS1B => "Côté gauche, au-dessus du port USB-A : poussez le minuscule interrupteur Host/Slave vers le HAUT de l'appareil (SLAVE). C'est OBLIGATOIRE.", "Left side, above the USB-A port: flip the tiny Host/Slave switch towards the TOP of the device (SLAVE). This is REQUIRED.";
+    DemoS1T => "CURSEUR", "SLIDER";
+    DemoS1B => "Sur la tranche du port USB-A, juste au-dessus du port : glissez le minuscule curseur vers le côté ÉCRAN (« USB (CM0) » sur l'autocollant). C'est SLAVE. OBLIGATOIRE.", "On the USB-A edge, just above the port: slide the tiny slider towards the SCREEN side (« USB (CM0) » on the sticker). That is SLAVE. REQUIRED.";
     DemoS2T => "PORT USB-C", "USB-C PORT";
-    DemoS2B => "Reliez le port USB-C de droite à l'ordinateur avec un câble de données.", "Connect the right-hand USB-C port to the computer with a data cable.";
+    DemoS2B => "Reliez le port USB-C à l'ordinateur avec un câble de données.", "Connect the USB-C port to the computer with a data cable.";
     DemoS3T => "DÉMARRAGE", "BOOT";
     DemoS3B => "Allumez l'ordinateur et choisissez le disque dans son menu de démarrage.", "Power the computer on and pick the drive in its boot menu.";
-    DemoScroller => "   MERCI D'UTILISER ZEROMOUNT ...   INTERRUPTEUR SUR SLAVE ...   CÂBLE DANS LE PORT USB-C DE DROITE ...   MENU DE DÉMARRAGE DE L'ORDINATEUR ...   BON BOOT !   ", "   THANKS FOR USING ZEROMOUNT ...   SWITCH TO SLAVE ...   CABLE IN THE RIGHT-HAND USB-C PORT ...   COMPUTER BOOT MENU ...   HAVE A GOOD BOOT!   ";
-    DemoSummary => "1 INTERRUPTEUR · 2 USB-C · 3 MENU DE DÉMARRAGE", "1 SWITCH · 2 USB-C · 3 BOOT MENU";
+    DemoScroller => "   MERCI D'UTILISER ZEROMOUNT ...   CURSEUR CÔTÉ ÉCRAN (SLAVE) ...   CÂBLE DANS LE PORT USB-C ...   MENU DE DÉMARRAGE DE L'ORDINATEUR ...   BON BOOT !   ", "   THANKS FOR USING ZEROMOUNT ...   SLIDER TO THE SCREEN SIDE (SLAVE) ...   CABLE IN THE USB-C PORT ...   COMPUTER BOOT MENU ...   HAVE A GOOD BOOT!   ";
+    DemoSummary => "1 CURSEUR · 2 USB-C · 3 MENU DE DÉMARRAGE", "1 SLIDER · 2 USB-C · 3 BOOT MENU";
     DemoHints => "←→ scènes   M son   T texte   Échap retour", "←→ scenes   M sound   T text   Esc back";
-    DemoSwitchHost => "INTERRUPTEUR SUR HOST !", "SWITCH ON HOST!";
-    DemoSwitchOk => "INTERRUPTEUR OK", "SWITCH OK";
+    DemoReminder => "CURSEUR : CÔTÉ ÉCRAN = SLAVE", "SLIDER: SCREEN SIDE = SLAVE";
     DemoBoot1 => "Disque interne", "Internal disk";
     DemoBoot2 => "ZeroMount", "ZeroMount";
     DemoBoot3 => "Réseau", "Network";

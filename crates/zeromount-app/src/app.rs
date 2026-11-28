@@ -70,6 +70,8 @@ enum Screen {
     Status,
     /// The "How to connect" demo.
     Demo,
+    /// A message too long for the footer: a title and the whole text.
+    Message { title: String, text: String },
     Help(HelpKind),
     About,
     Confirm(Confirm),
@@ -139,6 +141,10 @@ pub struct App {
     started: Instant,
     music: Option<(Track, Music)>,
     music_wanted: Option<Track>,
+    /// The command used to get root ("sudo").
+    sudo: String,
+    /// The app is in a sandbox where sudo cannot give root.
+    sandboxed: bool,
     /// Demo clock: `demo_base` seconds at `demo_started`.
     demo_base: f32,
     demo_started: Instant,
@@ -150,7 +156,7 @@ pub struct App {
 }
 
 fn blank_status() -> Status {
-    Status { udc: None, udc_state: "none".into(), host_switch: false, mounted: None, mounted_secs: None, auto_minutes: 0, timer_off: false }
+    Status { udc: None, udc_state: "none".into(), mounted: None, mounted_secs: None, auto_minutes: 0, timer_off: false }
 }
 
 fn minutes_label(m: u32, lang: Lang) -> String {
@@ -184,7 +190,7 @@ fn mounted_name(m: &Mounted, lang: Lang) -> String {
 }
 
 impl App {
-    pub fn new(dirs: UserDirs, sys: Sys, lang_override: Option<Lang>) -> Self {
+    pub fn new(dirs: UserDirs, sys: Sys, lang_override: Option<Lang>, sudo: Option<&str>) -> Self {
         let _ = dirs.ensure();
         let settings = Settings::load(&dirs);
         let lang = lang_override.unwrap_or_else(|| match settings.language.as_str() {
@@ -215,6 +221,8 @@ impl App {
             started: Instant::now(),
             music: None,
             music_wanted: None,
+            sudo: root::sudo_command(sudo),
+            sandboxed: root::no_new_privs(),
             demo_base: 0.0,
             demo_started: Instant::now(),
             blink_on: true,
@@ -396,6 +404,10 @@ impl App {
             self.say("demo", false);
             return;
         }
+        if self.sandboxed {
+            self.show_sandbox();
+            return;
+        }
         match &self.password {
             Some(secret) => {
                 let mut pw = secret.0.clone();
@@ -413,7 +425,7 @@ impl App {
         let args = self.args_for(&action);
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
         let timeout = if action == Action::DriveCreate { Duration::from_secs(180) } else { Duration::from_secs(60) };
-        self.job = Some((root::spawn(password, &refs, timeout), action, typed));
+        self.job = Some((root::spawn(&self.sudo, password, &refs, timeout), action, typed));
         self.dirty = true;
     }
 
@@ -431,11 +443,18 @@ impl App {
                     *error = true;
                 }
             }
+            Outcome::Sandboxed => {
+                if typed {
+                    self.stack.pop();
+                }
+                self.sandboxed = true;
+                self.show_sandbox();
+            }
             Outcome::Failed(e) => {
                 if typed {
                     self.stack.pop();
                 }
-                self.say(&e, true);
+                self.report(&e);
             }
             Outcome::Ok(v) => {
                 if typed {
@@ -492,6 +511,11 @@ impl App {
             Screen::Settings(sel) => self.key_settings(key, sel, now),
             Screen::Status => self.key_status(key),
             Screen::Demo => self.key_demo(key, now),
+            Screen::Message { .. } => {
+                if matches!(key, Key::Esc | Key::Left | Key::Enter) {
+                    self.stack.pop();
+                }
+            }
             Screen::Help(_) | Screen::About => {
                 if matches!(key, Key::Esc | Key::Left | Key::Enter | Key::Char('h') | Key::Char('H')) {
                     self.stack.pop();
@@ -726,6 +750,21 @@ impl App {
         }
     }
 
+    /// A short message goes in the footer; a long one gets its own screen, since the footer cannot scroll.
+    fn report(&mut self, msg: &str) {
+        if msg.chars().count() <= 34 {
+            self.say(msg, true);
+        } else {
+            self.stack.push(Screen::Message { title: self.t(Str::ErrorTitle), text: msg.to_owned() });
+            self.dirty = true;
+        }
+    }
+
+    fn show_sandbox(&mut self) {
+        self.stack.push(Screen::Message { title: self.t(Str::SandboxTitle), text: self.t(Str::SandboxBody) });
+        self.dirty = true;
+    }
+
     fn open_demo(&mut self) {
         self.demo_base = 0.0;
         self.demo_started = Instant::now();
@@ -768,8 +807,7 @@ impl App {
             hints: t(Str::DemoHints),
             host: "HOST".into(),
             slave: "SLAVE".into(),
-            switch_host: t(Str::DemoSwitchHost),
-            switch_ok: t(Str::DemoSwitchOk),
+            reminder: t(Str::DemoReminder),
             boot_menu: [t(Str::DemoBoot1), t(Str::DemoBoot2), t(Str::DemoBoot3)],
         }
     }
@@ -903,9 +941,6 @@ impl App {
     fn connection_summary(&self) -> (String, Rgb) {
         let st = &self.status;
         let l = self.lang;
-        if st.host_switch {
-            return (tr(l, Str::SumFlip).into(), WARN);
-        }
         if st.mounted.as_ref().is_some_and(|m| m.ejected) {
             return (tr(l, Str::SumEjected).into(), OK);
         }
@@ -940,7 +975,7 @@ impl App {
             v.push((HomeItem::Downloads, row));
         }
         v.push((HomeItem::Settings, Row::new(t(Str::Settings), "")));
-        v.push((HomeItem::Help, Row::new(t(Str::HowToConnect), if self.status.host_switch { "⚠" } else { "" }).colored(WARN)));
+        v.push((HomeItem::Help, Row::new(t(Str::HowToConnect), "")));
         v
     }
 
@@ -975,9 +1010,7 @@ impl App {
         if m.files_drive && !m.path.is_empty() {
             access = format!("{access} · {}", tr(l, Str::WithFilesDrive));
         }
-        let (headline, color, text, arrow) = if st.host_switch {
-            (Str::FlipTitle, ACCENT, Str::FlipBody, Some(true))
-        } else if m.ejected {
+        let (headline, color, text, arrow) = if m.ejected {
             (Str::EjectedTitle, OK, Str::EjectedBody, None)
         } else if st.udc_state == "configured" {
             (Str::ConnectedTitle, OK, Str::ConnectedBody, None)
@@ -1091,7 +1124,7 @@ impl App {
                         right: String::new(),
                         right_color: DIM,
                         name: t(Str::ChooseImage),
-                        warning: self.status.host_switch.then(|| t(Str::SwitchWarning)),
+                        warning: self.sandboxed.then(|| t(Str::SandboxWarning)),
                     },
                 };
                 v.hints = if self.status.mounted.is_some() {
@@ -1201,17 +1234,19 @@ impl App {
                 v.body = Body::Status(self.status_body());
             }
             Screen::Demo => {
-                v.body = Body::Demo(Box::new(DemoView { t: self.demo_time(now), host_switch: self.status.host_switch, text: self.demo_text() }));
+                v.body = Body::Demo(Box::new(DemoView { t: self.demo_time(now), text: self.demo_text() }));
+            }
+            Screen::Message { title, text } => {
+                v.title = title.clone();
+                v.hints = vec![self.hint("Esc", Str::LBack)];
+                v.body = Body::Text(vec![Para::new(text.clone(), 10, TEXT).lines(9)]);
             }
             Screen::Help(kind) => {
                 v.hints = vec![self.hint("Esc", Str::LBack)];
                 match kind {
                     HelpKind::Connect => {
                         v.title = t(Str::HelpTitle);
-                        let mut paras = vec![Para::new(t(Str::HelpSwitch), 9, TEXT).lines(4), Para::new(t(Str::HelpPort), 9, TEXT).lines(2), Para::new(t(Str::HelpBoot), 9, DIM).lines(2)];
-                        if self.status.host_switch {
-                            paras.insert(0, Para::new(t(Str::HelpHost), 9, WARN).bold());
-                        }
+                        let paras = vec![Para::new(t(Str::HelpSwitch), 9, TEXT).lines(4), Para::new(t(Str::HelpPort), 9, TEXT).lines(2), Para::new(t(Str::HelpBoot), 9, DIM).lines(2)];
                         v.body = Body::Text(paras);
                     }
                     HelpKind::Setting(i) => {
@@ -1262,15 +1297,14 @@ impl App {
         self.drive = Some(DriveInfo { format: DriveFormat::Fat32, size_mb: 1024 });
         self.settings.default_image = "omarchy-4.5.0-x86.iso".into();
         let mounted = |files| Mounted { path: "/home/user/zeromount/images/omarchy-4.5.0-x86.iso".into(), mode: Mode::Disk, writable: false, files_drive: files, ejected: false };
-        let st = |mounted: Option<Mounted>, state: &str, host: bool| Status { udc: Some("fe980000.usb".into()), udc_state: state.into(), host_switch: host, mounted_secs: mounted.as_ref().map(|_| 600.0), mounted, auto_minutes: 60, timer_off: false };
-        self.status = st(None, "not attached", false);
+        let st = |mounted: Option<Mounted>, state: &str| Status { udc: Some("fe980000.usb".into()), udc_state: state.into(), mounted_secs: mounted.as_ref().map(|_| 600.0), mounted, auto_minutes: 60, timer_off: false };
+        self.status = st(None, "not attached");
         let (screens, status): (Vec<Screen>, Status) = match scene {
-            "mounted" => (vec![], st(Some(mounted(true)), "configured", false)),
-            "switch" => (vec![Screen::Status], st(Some(mounted(false)), "not attached", true)),
-            "plug" => (vec![Screen::Status], st(Some(mounted(false)), "not attached", false)),
-            "idle" => (vec![Screen::Status], st(Some(mounted(false)), "suspended", false)),
-            "connected" => (vec![Screen::Status], st(Some(mounted(true)), "configured", false)),
-            "warning" => (vec![], st(None, "none", true)),
+            "mounted" => (vec![], st(Some(mounted(true)), "configured")),
+            "plug" => (vec![Screen::Status], st(Some(mounted(false)), "not attached")),
+            "idle" => (vec![Screen::Status], st(Some(mounted(false)), "suspended")),
+            "connected" => (vec![Screen::Status], st(Some(mounted(true)), "configured")),
+            "sandbox-home" => (vec![], self.status.clone()),
             "images" => (vec![Screen::Images(0)], self.status.clone()),
             "options" => (vec![Screen::Images(0), Screen::ImageOptions { name: "omarchy-4.5.0-x86.iso".into(), sel: 0 }], self.status.clone()),
             "categories" => (vec![Screen::Categories(0)], self.status.clone()),
@@ -1278,11 +1312,12 @@ impl App {
             "detail" => (vec![Screen::CatalogDetail("omarchy-mac".into())], self.status.clone()),
             "settings" => (vec![Screen::Settings(0)], self.status.clone()),
             "downloads" => (vec![Screen::Downloads(0)], self.status.clone()),
-            "howto" => (vec![Screen::Demo], st(None, "none", false)),
-            "howto-host" => (vec![Screen::Demo], st(None, "none", true)),
-            "help" => (vec![Screen::Help(HelpKind::Connect)], st(None, "none", true)),
+            "sandbox" => (vec![Screen::Message { title: tr(self.lang, Str::SandboxTitle).into(), text: tr(self.lang, Str::SandboxBody).into() }], self.status.clone()),
+            "error" => (vec![Screen::Message { title: tr(self.lang, Str::ErrorTitle).into(), text: "could not mount: the kernel has no USB gadget support, or dwc2 is not enabled in config.txt (dtoverlay=dwc2)".into() }], self.status.clone()),
+            "howto" => (vec![Screen::Demo], st(None, "none")),
+            "help" => (vec![Screen::Help(HelpKind::Connect)], st(None, "none")),
             "password" => (vec![Screen::Password { typed: "abcd".into(), error: false }], self.status.clone()),
-            "confirm" => (vec![Screen::Confirm(Confirm::Unmount)], st(Some(mounted(false)), "configured", false)),
+            "confirm" => (vec![Screen::Confirm(Confirm::Unmount)], st(Some(mounted(false)), "configured")),
             _ => (vec![], self.status.clone()),
         };
         self.status = status;
