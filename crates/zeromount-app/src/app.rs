@@ -15,6 +15,7 @@ use zeromount_core::input::Key;
 use zeromount_core::paths::{Sys, UserDirs};
 use zeromount_core::root::{self, Outcome, RootJob};
 use zeromount_ui::i18n::{tr, Lang, Str};
+use zeromount_ui::demo::live::{LiveState, LiveView};
 use zeromount_ui::demo::{self, DemoText, DemoView};
 use zeromount_ui::screens::{Body, HomeBanner, Para, Row, StatusBody, View};
 use zeromount_ui::style::*;
@@ -138,6 +139,8 @@ pub struct App {
     last_images: Option<Instant>,
     last_blink: Instant,
     last_anim: Instant,
+    /// The USB drive page shows its plain text version instead of the live scene.
+    status_text: bool,
     started: Instant,
     music: Option<(Track, Music)>,
     music_wanted: Option<Track>,
@@ -218,6 +221,7 @@ impl App {
             last_images: None,
             last_blink: Instant::now(),
             last_anim: Instant::now(),
+            status_text: false,
             started: Instant::now(),
             music: None,
             music_wanted: None,
@@ -324,9 +328,11 @@ impl App {
                 self.music = Music::start(track, offset).map(|m| (track, m));
             }
         }
-        let animated = matches!(self.top(), Screen::Downloads(_) | Screen::Demo);
+        let live = matches!(self.top(), Screen::Status) && self.status.mounted.is_some() && !self.status_text;
+        let animated = matches!(self.top(), Screen::Downloads(_) | Screen::Demo) || live;
         let running = !animated && self.downloads.any_active();
-        let every = if animated { Duration::from_millis(40) } else { Duration::from_millis(1000) };
+        // The live page is on screen for a long time while mounted: 12 frames a second is enough and kinder to the battery.
+        let every = if live { Duration::from_millis(80) } else if animated { Duration::from_millis(40) } else { Duration::from_millis(1000) };
         if (animated || running) && now.duration_since(self.last_anim) >= every {
             self.last_anim = now;
             self.dirty = true; // the raster band and the progress move
@@ -744,7 +750,8 @@ impl App {
         match key {
             Key::Esc | Key::Left => self.back(),
             Key::Char('u') | Key::Char('U') | Key::Enter if mounted => self.stack.push(Screen::Confirm(Confirm::Unmount)),
-            Key::Char('t') | Key::Char('T') if mounted && gadget::auto_unmount_in(&self.status).is_some() => self.request(Action::Keep),
+            Key::Char('k') | Key::Char('K') if mounted && gadget::auto_unmount_in(&self.status).is_some() => self.request(Action::Keep),
+            Key::Char('t') | Key::Char('T') => self.status_text = !self.status_text,
             Key::Char('h') | Key::Char('H') => self.open_demo(),
             _ => {}
         }
@@ -1035,6 +1042,52 @@ impl App {
         }
     }
 
+    /// The live "USB drive" page: what the USB controller reports, acted out.
+    fn live_view(&self, now: Instant) -> LiveView {
+        let (st, l) = (&self.status, self.lang);
+        let Some(m) = &st.mounted else { return LiveView::default() };
+        let state = if m.ejected {
+            LiveState::Ejected
+        } else {
+            match st.udc_state.as_str() {
+                "configured" => LiveState::Connected,
+                "suspended" => LiveState::Idle,
+                _ => LiveState::NotPlugged,
+            }
+        };
+        let body = self.status_body();
+        let (screen_title, screen_sub) = match state {
+            LiveState::Connected => (mounted_name(m, l), body.sub.split(" · ").next().unwrap_or("").to_string()),
+            LiveState::NotPlugged => (tr(l, Str::LiveNoSignal).to_string(), tr(l, Str::LiveNoSignalSub).to_string()),
+            LiveState::Idle => (tr(l, Str::LiveIdle).to_string(), tr(l, Str::LiveIdleSub).to_string()),
+            LiveState::Ejected => (tr(l, Str::LiveEjected).to_string(), tr(l, Str::LiveEjectedSub).to_string()),
+        };
+        let timer = gadget::auto_unmount_in(st).map(|secs| {
+            let total = (st.auto_minutes.max(1) as f32) * 60.0;
+            (format!("{} {}", tr(l, Str::UnmountsIn), time_left(secs)), secs as f32 / total)
+        });
+        let keys = format!(
+            "U {}   {}T {}   H {}   Esc {}",
+            tr(l, Str::LUnmount),
+            if timer.is_some() { format!("K {}   ", tr(l, Str::LStopTimer)) } else { String::new() },
+            tr(l, Str::LTextVersion),
+            tr(l, Str::LHelp),
+            tr(l, Str::LBack)
+        );
+        LiveView {
+            t: now.duration_since(self.started).as_secs_f32(),
+            state,
+            title: tr(l, Str::UsbDrive).to_uppercase(),
+            name: mounted_name(m, l),
+            detail: body.sub,
+            state_label: self.connection_summary().0,
+            screen_title,
+            screen_sub,
+            timer,
+            keys,
+        }
+    }
+
     fn setting_row(&self, item: SettingItem) -> Row {
         let (s, l) = (&self.settings, self.lang);
         let t = |x| tr(l, x).to_string();
@@ -1228,10 +1281,14 @@ impl App {
                 }
                 v.hints = match (&self.status.mounted, gadget::auto_unmount_in(&self.status)) {
                     (None, _) => vec![self.hint("Esc", Str::LBack)],
-                    (Some(_), Some(_)) => vec![self.hint("U", Str::LUnmount), self.hint("T", Str::LStopTimer), self.hint("H", Str::LHelp), self.hint("Esc", Str::LBack)],
-                    (Some(_), None) => vec![self.hint("U", Str::LUnmount), self.hint("H", Str::LHelp), self.hint("Esc", Str::LBack)],
+                    (Some(_), Some(_)) => vec![self.hint("U", Str::LUnmount), self.hint("K", Str::LStopTimer), self.hint("T", Str::LLiveVersion), self.hint("Esc", Str::LBack)],
+                    (Some(_), None) => vec![self.hint("U", Str::LUnmount), self.hint("T", Str::LLiveVersion), self.hint("H", Str::LHelp), self.hint("Esc", Str::LBack)],
                 };
-                v.body = Body::Status(self.status_body());
+                v.body = if self.status.mounted.is_some() && !self.status_text {
+                    Body::Live(Box::new(self.live_view(now)))
+                } else {
+                    Body::Status(self.status_body())
+                };
             }
             Screen::Demo => {
                 v.body = Body::Demo(Box::new(DemoView { t: self.demo_time(now), text: self.demo_text() }));
@@ -1301,6 +1358,11 @@ impl App {
         self.status = st(None, "not attached");
         let (screens, status): (Vec<Screen>, Status) = match scene {
             "mounted" => (vec![], st(Some(mounted(true)), "configured")),
+            "ejected" => (vec![Screen::Status], st(Some(Mounted { ejected: true, ..mounted(false) }), "configured")),
+            "status-text" => {
+                self.status_text = true;
+                (vec![Screen::Status], st(Some(mounted(false)), "configured"))
+            }
             "plug" => (vec![Screen::Status], st(Some(mounted(false)), "not attached")),
             "idle" => (vec![Screen::Status], st(Some(mounted(false)), "suspended")),
             "connected" => (vec![Screen::Status], st(Some(mounted(true)), "configured")),

@@ -18,6 +18,9 @@ them). Rewrite of Mountable (python, s0liton, GPL-3.0) without a daemon and with
 - Gh0st OS runs each app in a bwrap sandbox (NoNewPrivs=1, sudo useless) unless a word of the `Exec` line is sudo/pkexec/
   doas/su/run0/gksudo (apps.rs runs_as_root): our Exec is `zeromount-cardputer --sudo sudo` and the app really uses it.
   build-deb.sh fails if that word is lost. The app also detects NoNewPrivs and explains.
+- Ports (maker's photos, user 2026-11-28): the slider is on the USB-A/LAN edge; USB-C **C2** is on the OPPOSITE end,
+  next to the red POWER switch, and is the data port to the computer in SLAVE; in HOST the hub feeds USB-A, the
+  wired network and USB-C1; in SLAVE the hub is cut, so those three are unavailable.
 - Warnings to keep (from Mountable README/UI): the slider above the USB-A port (HUB vs USB (CM0), see the sticker; a horizontal slider on the ports edge, photo from the user 2026-11-28) must be at USB (CM0), the screen side
   towards the top (SLAVE); the cable goes in the right-hand USB-C port; states not plugged / connected / idle / ejected.
 - Test: `mise x rust@stable -- cargo test --release`. Screens: `target/release/zeromount --demo <scene> --png out.png`.

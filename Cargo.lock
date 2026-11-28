@@ -703,7 +703,7 @@ checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 
 [[package]]
 name = "zeromount-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "zeroize",
  "zeromount-core",
@@ -712,7 +712,7 @@ dependencies = [
 
 [[package]]
 name = "zeromount-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "flate2",
@@ -728,7 +728,7 @@ dependencies = [
 
 [[package]]
 name = "zeromount-helper"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde_json",
  "zeromount-core",
@@ -736,7 +736,7 @@ dependencies = [
 
 [[package]]
 name = "zeromount-ui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "ab_glyph",
  "memmap2",

@@ -78,7 +78,7 @@ strings! {
     IdleTitle => "Connecté, au repos", "Connected, idle";
     IdleBody => "L'ordinateur est éteint ou en veille. Allumez-le et choisissez le disque dans le menu de démarrage.", "The computer is off or asleep. Power it on and choose the drive in the boot menu.";
     PlugTitle => "Branchez l'USB", "Plug in USB";
-    PlugBody => "Reliez le port USB-C à l'ordinateur. Rien ? Vérifiez le curseur : côté écran (SLAVE).", "Connect the USB-C port to the computer. Nothing? Check the slider: screen side (SLAVE).";
+    PlugBody => "Reliez le port USB-C C2 (près de l'interrupteur POWER) à l'ordinateur. Rien ? Vérifiez le curseur : côté écran.", "Connect the USB-C C2 port (next to the POWER switch) to the computer. Nothing? Check the slider: screen side.";
     UnmountsIn => "démontage dans", "unmounts in";
     TimerOff => "minuteur coupé", "timer off";
     // Keys
@@ -171,6 +171,15 @@ strings! {
     AskErase => "Effacer le disque de fichiers ?", "Erase the files drive?";
     AskEraseBody => "Crée un disque vide avec le format et la taille actuels. Tout son contenu est effacé.", "Create a new, empty files drive with the current format and size? Everything on it is erased.";
     Yes => "Oui", "Yes";
+    // The live "USB drive" page
+    LiveNoSignal => "PAS DE SIGNAL", "NO SIGNAL";
+    LiveNoSignalSub => "câble USB-C C2", "plug USB-C C2";
+    LiveIdle => "EN VEILLE", "ASLEEP";
+    LiveIdleSub => "l'ordinateur dort", "the computer is asleep";
+    LiveEjected => "ÉJECTÉ", "EJECTED";
+    LiveEjectedSub => "sans risque", "safe now";
+    LTextVersion => "texte", "text";
+    LLiveVersion => "démo", "demo";
     // Messages
     ErrorTitle => "Erreur", "Error";
     SandboxTitle => "Bac à sable actif", "Sandbox is on";
@@ -192,20 +201,20 @@ strings! {
     ToastDownloadStarted => "Téléchargement lancé : il continue en arrière-plan", "Download started: it continues in the background";
     // Help
     HelpTitle => "Comment connecter", "How to connect";
-    HelpSwitch => "1. Curseur : sur la tranche du port USB-A, un minuscule curseur est juste au-dessus du port. Glissez-le vers le côté de l'écran (repère « USB (CM0) » de l'autocollant). C'est SLAVE, et c'est OBLIGATOIRE.", "1. Slider: on the USB-A edge, a tiny slider sits just above the port. Slide it towards the screen side (the « USB (CM0) » mark on the sticker). That is SLAVE, and it is REQUIRED.";
-    HelpPort => "2. Port : reliez le port USB-C à l'ordinateur avec un câble de données.", "2. Port: connect the USB-C port to the computer with a data cable.";
+    HelpSwitch => "1. Curseur : sur la tranche du port USB-A, un minuscule curseur est juste au-dessus du port. Glissez-le côté écran (repère « USB (CM0) »). C'est SLAVE, OBLIGATOIRE : le hub est alors coupé, donc USB-A, réseau filaire et USB-C1 ne marchent plus.", "1. Slider: on the USB-A edge, a tiny slider sits just above the port. Slide it to the screen side (the « USB (CM0) » mark). That is SLAVE, REQUIRED: the hub is then off, so USB-A, wired network and USB-C1 stop working.";
+    HelpPort => "2. Port : reliez le port USB-C C2, sur l'autre extrémité près de l'interrupteur POWER, à l'ordinateur avec un câble de données.", "2. Port: connect the USB-C C2 port, on the other end next to the POWER switch, to the computer with a data cable.";
     HelpBoot => "3. Démarrage : allumez l'ordinateur et choisissez le disque dans son menu de démarrage.", "3. Boot: power the computer on and pick the drive in its boot menu.";
     // The "How to connect" demo
     DemoSub => "COMMENT CONNECTER", "HOW TO CONNECT";
     DemoTagline => "des images disque en USB", "disk images over USB";
     DemoS1T => "CURSEUR", "SLIDER";
     DemoS1B => "Sur la tranche du port USB-A, juste au-dessus du port : glissez le minuscule curseur vers le côté ÉCRAN (« USB (CM0) » sur l'autocollant). C'est SLAVE. OBLIGATOIRE.", "On the USB-A edge, just above the port: slide the tiny slider towards the SCREEN side (« USB (CM0) » on the sticker). That is SLAVE. REQUIRED.";
-    DemoS2T => "PORT USB-C", "USB-C PORT";
-    DemoS2B => "Reliez le port USB-C à l'ordinateur avec un câble de données.", "Connect the USB-C port to the computer with a data cable.";
+    DemoS2T => "PORT USB-C C2", "USB-C C2 PORT";
+    DemoS2B => "Reliez le port USB-C C2, à l'autre extrémité près de l'interrupteur POWER, à l'ordinateur avec un câble de données.", "Connect the USB-C C2 port, on the other end next to the POWER switch, to the computer with a data cable.";
     DemoS3T => "DÉMARRAGE", "BOOT";
     DemoS3B => "Allumez l'ordinateur et choisissez le disque dans son menu de démarrage.", "Power the computer on and pick the drive in its boot menu.";
-    DemoScroller => "   MERCI D'UTILISER ZEROMOUNT ...   CURSEUR CÔTÉ ÉCRAN (SLAVE) ...   CÂBLE DANS LE PORT USB-C ...   MENU DE DÉMARRAGE DE L'ORDINATEUR ...   BON BOOT !   ", "   THANKS FOR USING ZEROMOUNT ...   SLIDER TO THE SCREEN SIDE (SLAVE) ...   CABLE IN THE USB-C PORT ...   COMPUTER BOOT MENU ...   HAVE A GOOD BOOT!   ";
-    DemoSummary => "1 CURSEUR · 2 USB-C · 3 MENU DE DÉMARRAGE", "1 SLIDER · 2 USB-C · 3 BOOT MENU";
+    DemoScroller => "   MERCI D'UTILISER ZEROMOUNT ...   CURSEUR CÔTÉ ÉCRAN (SLAVE) ...   CÂBLE DANS LE PORT USB-C C2 ...   MENU DE DÉMARRAGE DE L'ORDINATEUR ...   BON BOOT !   ", "   THANKS FOR USING ZEROMOUNT ...   SLIDER TO THE SCREEN SIDE (SLAVE) ...   CABLE IN THE USB-C C2 PORT ...   COMPUTER BOOT MENU ...   HAVE A GOOD BOOT!   ";
+    DemoSummary => "1 CURSEUR · 2 USB-C C2 · 3 MENU DE DÉMARRAGE", "1 SLIDER · 2 USB-C C2 · 3 BOOT MENU";
     DemoHints => "←→ scènes   M son   T texte   Échap retour", "←→ scenes   M sound   T text   Esc back";
     DemoReminder => "CURSEUR : CÔTÉ ÉCRAN = SLAVE", "SLIDER: SCREEN SIDE = SLAVE";
     DemoBoot1 => "Disque interne", "Internal disk";

@@ -1,19 +1,21 @@
 {
   "app_name": "ZeroMount",
   "package_name": "zeromount-cardputer",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Present disk images over USB from the CardputerZero: boot any computer from an ISO",
   "store": {
     "summary": "Turn the CardputerZero into a bootable USB drive for any ISO or disk image",
-    "description": "ZeroMount turns the CardputerZero into a USB drive that presents any ISO or disk image, so a computer can boot from it. Put your own images in ~/zeromount/images or download them from the built-in catalog (verified by SHA-256). It can present an image as a USB disk or a CD-ROM, read-only or writable, and add a second files drive for drivers and installers.\n\nControlling the USB port needs administrator rights: the app asks for the device password and runs a small root helper through sudo. There is no background service, and the password is kept only in memory while the app is open. The mount lives in the kernel, so it keeps working after you leave the app; an optional timer unmounts it automatically.\n\nBefore use, slide the tiny slider just above the USB-A port towards the screen side (the \"USB (CM0)\" mark on the sticker), and connect the USB-C port to the computer. The app shows the connection state and guides you with a small 3D demo.\n\nInterface in French and English. Statically linked Rust build. Inspired by Mountable.",
+    "description": "ZeroMount turns the CardputerZero into a USB drive that presents any ISO or disk image, so a computer can boot from it. Put your own images in ~/zeromount/images or download them from the built-in catalog (verified by SHA-256). It can present an image as a USB disk or a CD-ROM, read-only or writable, and add a second files drive for drivers and installers.\n\nControlling the USB port needs administrator rights: the app asks for the device password and runs a small root helper through sudo. There is no background service, and the password is kept only in memory while the app is open. The mount lives in the kernel, so it keeps working after you leave the app; an optional timer unmounts it automatically.\n\nBefore use, slide the tiny slider just above the USB-A port towards the screen side (the \"USB (CM0)\" mark on the sticker), and connect the USB-C C2 port (the other end, next to the POWER switch) to the computer. In this position the on-board hub is cut: USB-A, the wired network and USB-C1 stop working. The app shows the connection state and guides you with a small 3D demo.\n\nInterface in French and English. Statically linked Rust build. Inspired by Mountable.",
     "categories": [
       "System Tools"
     ],
     "screenshots": [
       "screenshot/home-fr.png",
+      "screenshot/live-connected-fr.png",
       "screenshot/howto-fr.png",
       "screenshot/howto-switch-fr.png",
-      "screenshot/plug-fr.png",
+      "screenshot/howto-port-fr.png",
+      "screenshot/live-plug-fr.png",
       "screenshot/images-fr.png",
       "screenshot/catalog-fr.png",
       "screenshot/settings-fr.png"

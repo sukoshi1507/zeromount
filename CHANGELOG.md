@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2
+- The USB-C port to use is **C2**, on the opposite end of the unit next to the red POWER switch (not the USB-C on the
+  USB-A edge): the demo's port scene now shows that end, the texts name it.
+- New live "USB drive" page while an image is presented: the unit, a computer and the cable, acted out for the four
+  states (not plugged, connected, asleep, ejected), with the auto-unmount countdown. `T` gives the text page, `K`
+  keeps the mount (it was `T`).
+- The 3D model of the unit now follows the maker's renders (logo plate, screen, POWER plate, keys, HDMI, audio, 4-pin
+  header and USB-C C2 on the right end).
+- Says what the slider does to the hub: on SLAVE, USB-A, the wired network and USB-C1 stop working.
+
 ## 0.1.1
 - Fixes the app on Gh0st OS: the launcher now declares sudo (`--sudo sudo`), so the OS runs ZeroMount outside its
   per-app sandbox, where sudo cannot give root ("no new privileges"). Long errors get their own screen instead of a

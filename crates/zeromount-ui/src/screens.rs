@@ -90,6 +90,8 @@ pub enum Body {
     Text(Vec<Para>),
     /// The full-screen demo: it paints everything itself (no frame, bar or footer).
     Demo(Box<crate::demo::DemoView>),
+    /// The "USB drive" page while an image is presented: also painted entirely by itself.
+    Live(Box<crate::demo::live::LiveView>),
     /// A question or password prompt. `input` is the number of typed characters, masked.
     Dialog { title: String, message: String, input: Option<usize>, status: Option<(String, Rgb)> },
 }
@@ -257,6 +259,10 @@ pub fn render(canvas: &mut Canvas, fonts: &Fonts, v: &View) {
         crate::demo::render(canvas, fonts, d);
         return;
     }
+    if let Body::Live(l) = &v.body {
+        crate::demo::live::render(canvas, fonts, l);
+        return;
+    }
     canvas.fill_rect(0, 0, SCREEN_W, SCREEN_H, BACKGROUND);
     let mut p = Painter { canvas, fonts };
     p.frame();
@@ -282,7 +288,7 @@ pub fn render(canvas: &mut Canvas, fonts: &Fonts, v: &View) {
         }
         Body::Status(s) => draw_status(&mut p, s),
         Body::Text(paras) => draw_text(&mut p, paras),
-        Body::Demo(_) => {}
+        Body::Demo(_) | Body::Live(_) => {}
         Body::Dialog { title, message, input, status } => draw_dialog(&mut p, title, message, *input, status),
     }
     p.footer(&v.hints, v.banner.as_ref().map(|(m, e)| (m.as_str(), *e)));

@@ -11,6 +11,8 @@ use crate::font::Fonts;
 use crate::{SCREEN_H, SCREEN_W};
 use std::f32::consts::{PI, TAU};
 
+pub mod live;
+
 pub const BPM: f32 = 150.0;
 pub const BEAT: f32 = 60.0 / BPM;
 pub const BAR: f32 = BEAT * 4.0;
@@ -575,31 +577,68 @@ fn scene_switch(c: &mut Canvas, f: &Fonts, v: &DemoView, lt: f32, kick: f32) {
     step_panel(c, f, 1, &v.text.steps[0].0, &v.text.steps[0].1, t, 0xffa020);
 }
 
+/// The unit lying flat, laid out as in the maker's renders: on top the logo plate, the screen (left of centre), the
+/// plate with the red POWER switch, four rows of keys; on the right end, from the front to the back, the HDMI port,
+/// the audio jack, the 4-pin header and the USB-C port marked "USB C2" (the one that goes to the computer once the
+/// slider is on USB (CM0)). Drawn a little larger than life. `led` is the colour of the status light.
+fn device_top(s: &mut Scene, m: &Xf, led: Rgb) {
+    s.bias = 0.0;
+    s.cuboid(v3(0.0, -0.17, 0.0), v3(3.42, 0.20, 2.32), 0x3b404a, m); // lower, dark shell
+    s.cuboid(v3(0.0, 0.05, 0.0), v3(3.40, 0.26, 2.30), 0xd9dbe0, m); // upper, light shell
+    s.bias = 3.0; // everything below is stuck on those shells
+    s.cuboid(v3(-1.30, 0.185, -0.62), v3(0.70, 0.02, 0.85), 0xf4f4f4, m); // logo plate
+    s.cuboid(v3(-0.35, 0.185, -0.62), v3(1.30, 0.02, 0.85), 0x0a1220, m); // screen bezel
+    s.cuboid(v3(1.05, 0.185, -0.62), v3(1.00, 0.02, 0.85), 0xf4f4f4, m); // POWER / USB C2 plate
+    s.cuboid(v3(0.78, 0.185, -0.62), v3(0.02, 0.02, 0.85), 0xb8bcc6, m);
+    s.bias = 3.5;
+    s.cuboid(v3(-0.35, 0.20, -0.62), v3(1.14, 0.02, 0.69), 0x14304d, m); // the screen itself
+    s.cuboid(v3(0.0, 0.185, 0.50), v3(3.10, 0.02, 1.15), 0xdfe1e6, m); // the key plate
+    s.bias = 4.0;
+    for r in 0..4 {
+        for k in 0..10 {
+            s.cuboid(v3(-1.35 + k as f32 * 0.30, 0.205, 0.07 + r as f32 * 0.29), v3(0.2, 0.03, 0.2), 0x23262d, m);
+        }
+    }
+    s.cuboid(v3(0.86, 0.21, -0.88), v3(0.30, 0.04, 0.18), 0xd02a1c, m); // POWER switch
+    s.cuboid(v3(1.45, 0.20, -0.30), v3(0.10, 0.03, 0.10), led, m); // status light
+    // The right end.
+    s.cuboid(v3(1.71, 0.0, -0.78), v3(0.04, 0.17, 0.44), SILVER, m); // USB-C
+    s.cuboid(v3(1.73, 0.0, -0.78), v3(0.04, 0.09, 0.34), 0x050608, m);
+    s.cuboid(v3(1.71, -0.02, -0.40), v3(0.05, 0.12, 0.34), 0xe8e8e8, m); // 4-pin header
+    s.cuboid(v3(1.73, -0.02, -0.40), v3(0.04, 0.06, 0.26), 0x1a1d24, m);
+    s.cuboid(v3(1.71, 0.0, 0.16), v3(0.05, 0.15, 0.15), 0x1a1d24, m); // audio jack
+    s.cuboid(v3(1.71, -0.03, 0.74), v3(0.05, 0.13, 0.46), 0x14161b, m); // HDMI
+    s.bias = 0.0;
+}
+
 fn scene_port(c: &mut Canvas, f: &Fonts, v: &DemoView, lt: f32, kick: f32) {
     let t = v.t;
-    let cam = Camera { yaw: 0.0, pitch: 0.0, pivot: v3(-0.4, 0.0, -0.3), dist: 4.6, focal: 150.0, cx: 92.0, cy: 80.0 };
+    let cam = Camera { yaw: 1.05 + (t * 0.5).sin() * 0.12, pitch: -0.62, pivot: v3(0.8, 0.0, -0.3), dist: 4.4, focal: 150.0, cx: 92.0, cy: 78.0 };
     let mut s = Scene::new(cam);
-    let m = Xf { yaw: 0.55 + (t * 0.6).sin() * 0.18, pitch: -0.18, roll: 0.0, pos: V3::default() };
-    ports_edge(&mut s, &m, 1.0);
-    // The plug comes straight at the USB-C port, waits there, then backs off.
+    let still = Xf::at(V3::default());
+    device_top(&mut s, &still, if (t * 2.0).fract() < 0.5 { 0xffb02e } else { 0x6b4a10 });
+    // The plug comes along the length of the unit into the port, waits there, then backs off.
     let cycle = lt % 6.4;
-    let d = 0.02 + 1.7 * (1.0 - smooth(0.8, 3.0, cycle) + smooth(5.2, 6.3, cycle)).clamp(0.0, 1.0);
-    let zp = -0.40 - d;
+    let d = 0.02 + 1.9 * (1.0 - smooth(0.8, 3.0, cycle) + smooth(5.2, 6.3, cycle)).clamp(0.0, 1.0);
+    let id = Xf::at(V3::default());
     s.bias = 3.0;
-    s.cuboid(v3(-1.0, 0.80, zp), v3(0.46, 0.14, 0.42), SILVER, &m);
-    s.cuboid(v3(-1.0, 0.80, zp - 0.50), v3(0.62, 0.30, 0.62), 0x1a1d24, &m);
+    s.cuboid(v3(1.75 + d + 0.24, 0.0, -0.78), v3(0.48, 0.14, 0.34), SILVER, &id);
+    s.cuboid(v3(1.75 + d + 0.74, 0.0, -0.78), v3(0.62, 0.30, 0.52), 0x1a1d24, &id);
     // The cable: a chain of cubes sagging away from the plug.
     for i in 0..10 {
         let k = i as f32 / 9.0;
-        let p = v3(-1.0 - k * 0.5, 0.80 - (k * PI).sin() * 0.25 - k * 0.55, zp - 0.95 - k * 1.1);
-        s.cuboid(p, v3(0.15, 0.15, 0.15), 0xd0d6e2, &m);
+        let p = v3(1.75 + d + 1.15 + k * 1.0, 0.0 - (k * PI).sin() * 0.05 - k * 0.12, -0.78 + k * 1.1);
+        s.cuboid(p, v3(0.16, 0.16, 0.16), 0xd0d6e2, &id);
     }
     s.bias = 0.0;
     s.paint(c);
+    // The marking on the unit, next to the port.
+    let tag = s.screen(&id, v3(1.15, 0.21, -0.40));
+    f.draw(c, "USB C2", tag.0 - 16, tag.1 - 5, 7, true, 0x1a1d24);
     let inserted = smooth(2.6, 3.0, cycle) - smooth(5.2, 5.5, cycle);
     if inserted > 0.5 {
-        let tip = s.screen(&m, v3(-1.0, 0.80, -0.38));
-        let r = 12 + (kick * 5.0) as i32;
+        let tip = s.screen(&id, v3(1.74, 0.0, -0.78));
+        let r = 9 + (kick * 4.0) as i32;
         for a in 0..40 {
             let ang = a as f32 * TAU / 40.0;
             c.set(tip.0 + (ang.cos() * r as f32) as i32, tip.1 + (ang.sin() * r as f32) as i32 / 2, 0x7fd48a);

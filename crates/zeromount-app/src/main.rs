@@ -55,21 +55,29 @@ fn main() {
     app.tick(now);
 
     if args.iter().any(|a| a == "--bench") {
-        // Renders the "How to connect" demo over its whole length and reports the cost of a frame.
-        app.demo("howto");
-        let frames = 240;
-        let (mut total, mut worst) = (0.0f64, 0.0f64);
-        for i in 0..frames {
-            app.set_demo_time(i as f32 * zeromount_ui::demo::LENGTH / frames as f32);
-            let start = Instant::now();
-            let view = app.view(start);
-            screens::render(&mut canvas, &fonts, &view);
-            let _ = canvas.to_rgb565();
-            let ms = start.elapsed().as_secs_f64() * 1000.0;
-            total += ms;
-            worst = worst.max(ms);
+        // Renders the "How to connect" demo over its whole length and the live "USB drive" page in each state, and
+        // reports the cost of a frame (budget: 40 ms at 25 frames a second, 80 ms for the live page at 12).
+        let mut measure = |label: &str, scene: &str, frames: usize, set_time: bool| {
+            app.demo(scene);
+            let (mut total, mut worst) = (0.0f64, 0.0f64);
+            for i in 0..frames {
+                if set_time {
+                    app.set_demo_time(i as f32 * zeromount_ui::demo::LENGTH / frames as f32);
+                }
+                let start = Instant::now();
+                let view = app.view(start);
+                screens::render(&mut canvas, &fonts, &view);
+                let _ = canvas.to_rgb565();
+                let ms = start.elapsed().as_secs_f64() * 1000.0;
+                total += ms;
+                worst = worst.max(ms);
+            }
+            println!("{label}: {:.1} ms per frame on average, {:.1} ms worst ({frames} frames)", total / frames as f64, worst);
+        };
+        measure("how to connect", "howto", 240, true);
+        for scene in ["plug", "connected", "idle", "ejected"] {
+            measure(&format!("usb drive ({scene})"), scene, 120, false);
         }
-        println!("demo: {:.1} ms per frame on average, {:.1} ms worst ({} frames)", total / frames as f64, worst, frames);
         return;
     }
 

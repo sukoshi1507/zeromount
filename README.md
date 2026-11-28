@@ -18,7 +18,9 @@ A Rust app of the ZeroStack family, independent of (and inspired by) [Mountable]
    Slide it towards the **screen side**, the "USB (CM0)" mark. This is REQUIRED. The app cannot read the slider (it is
    mechanical and not wired to anything the system can see), so it reminds you instead: in the help, in the demo, and
    on the "Plug in USB" screen when the computer does not show up.
-2. **Connect the USB-C port** to the computer with a data cable.
+   In this position the on-board hub is cut: **USB-A, the wired network and USB-C1 stop working** (the Wi-Fi does).
+2. **Connect the USB-C C2 port** to the computer with a data cable. It is the USB-C on the *other end* of the unit,
+   next to the red POWER switch, marked "USB C2" (it also charges, "5V ONLY CHG").
 3. Power the computer on and pick the drive in its boot menu.
 
 The app shows the state of the connection: not plugged in, connected, connected but the computer is idle, or
@@ -40,6 +42,16 @@ Inspired by [intro-rs](https://github.com/notdanilo/intro-rs) and [intrusion](ht
 procedural sound and picture driven by a clock, a ray-marched fractal coloured by its step count, a key-framed
 camera. No code was taken from them. Cost on a CardputerZero: about 3 ms per frame (budget 40 ms at 25 fps);
 `zeromount --bench` measures it.
+
+## The "USB drive" page
+
+While an image is presented, the *USB drive* page is a live scene in the same style (same 3D engine): the unit on the
+left, a computer on the right, the cable between them, acted out for each state the USB controller reports:
+**not plugged** (the plug waits at the port, the monitor says NO SIGNAL), **connected** (data packets run along the
+cable, the drive shows up on the monitor), **asleep** (the computer is dimmed, "zzz") and **ejected** (a check mark:
+safe to unmount). On top the image, its mode and the state; below, the auto-unmount countdown. `U` unmounts, `K` keeps
+the mount (stops the timer), `T` switches to the plain-text page, `H` shows the demo. It only knows what the USB
+controller says, not what the computer does with the drive. 12 frames a second, to spare the battery.
 
 ## Where things are
 
