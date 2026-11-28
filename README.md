@@ -43,6 +43,9 @@ procedural sound and picture driven by a clock, a ray-marched fractal coloured b
 camera. No code was taken from them. Cost on a CardputerZero: about 3 ms per frame (budget 40 ms at 25 fps);
 `zeromount --bench` measures it.
 
+The 3D engine, the model of the CardputerZero and the demoscene / chiptune parts are in
+[zerostack-cardputer3d](https://github.com/sukoshi1507/zerostack-cardputer3d), shared with the other ZeroStack apps.
+
 ## The "USB drive" page
 
 While an image is presented, the *USB drive* page is a live scene in the same style (same 3D engine): the unit on the

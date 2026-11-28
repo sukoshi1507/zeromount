@@ -10,6 +10,12 @@ use crate::canvas::{Canvas, Rgb};
 use crate::font::Fonts;
 use crate::{SCREEN_H, SCREEN_W};
 use std::f32::consts::{PI, TAU};
+use zerostack_cardputer3d::cardputer::{device_top, ports_edge};
+use zerostack_cardputer3d::demo::fx::{background, copper, copper_span, panel, wave_glyphs};
+use zerostack_cardputer3d::demo::Timeline;
+use zerostack_cardputer3d::props::{usb_drive, SILVER};
+pub use zerostack_cardputer3d::demo::fractal::fractal;
+pub use zerostack_cardputer3d::{hsv, line, mix, smooth, v3, Camera, Scene, Xf, V3};
 
 pub mod live;
 
@@ -22,31 +28,23 @@ pub const TOTAL_BARS: u32 = 32;
 pub const LENGTH: f32 = BAR * TOTAL_BARS as f32;
 pub const SCENES: usize = 5;
 
+/// The show's timeline (the generic one lives in zerostack-cardputer3d).
+const TIMELINE: Timeline = Timeline::new(BPM, &SCENE_BARS);
+
 /// Start time of each scene.
 pub fn scene_starts() -> [f32; SCENES] {
-    let mut out = [0.0; SCENES];
-    let mut bars = 0;
-    for (i, b) in SCENE_BARS.iter().enumerate() {
-        out[i] = bars as f32 * BAR;
-        bars += b;
-    }
-    out
+    let v = TIMELINE.starts();
+    [v[0], v[1], v[2], v[3], v[4]]
 }
 
 /// The scene playing at `t` (wrapped to the loop) and the time since it began.
 pub fn scene_at(t: f32) -> (usize, f32) {
-    let t = t.rem_euclid(LENGTH);
-    let starts = scene_starts();
-    let i = starts.iter().rposition(|s| *s <= t).unwrap_or(0);
-    (i, t - starts[i])
+    TIMELINE.scene_at(t)
 }
 
 /// The start of the next (`dir` > 0) or previous scene, wrapping around.
 pub fn jump(t: f32, dir: i32) -> f32 {
-    let (i, local) = scene_at(t);
-    let starts = scene_starts();
-    let j = if dir > 0 { (i + 1) % SCENES } else if local > 1.0 { i } else { (i + SCENES - 1) % SCENES };
-    starts[j]
+    TIMELINE.jump(t, dir)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -72,405 +70,14 @@ pub struct DemoView {
     pub text: DemoText,
 }
 
-// ---- maths ------------------------------------------------------------------------------------------------
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct V3 {
-    pub x: f32,
-    pub y: f32,
-    pub z: f32,
-}
-
-pub const fn v3(x: f32, y: f32, z: f32) -> V3 {
-    V3 { x, y, z }
-}
-
-impl V3 {
-    fn add(self, o: V3) -> V3 {
-        v3(self.x + o.x, self.y + o.y, self.z + o.z)
-    }
-    fn sub(self, o: V3) -> V3 {
-        v3(self.x - o.x, self.y - o.y, self.z - o.z)
-    }
-    fn scale(self, k: f32) -> V3 {
-        v3(self.x * k, self.y * k, self.z * k)
-    }
-    fn dot(self, o: V3) -> f32 {
-        self.x * o.x + self.y * o.y + self.z * o.z
-    }
-    fn cross(self, o: V3) -> V3 {
-        v3(self.y * o.z - self.z * o.y, self.z * o.x - self.x * o.z, self.x * o.y - self.y * o.x)
-    }
-    fn norm(self) -> V3 {
-        let l = self.dot(self).sqrt();
-        if l > 1e-6 { self.scale(1.0 / l) } else { self }
-    }
-    fn rot_x(self, a: f32) -> V3 {
-        let (s, c) = a.sin_cos();
-        v3(self.x, self.y * c - self.z * s, self.y * s + self.z * c)
-    }
-    fn rot_y(self, a: f32) -> V3 {
-        let (s, c) = a.sin_cos();
-        v3(self.x * c + self.z * s, self.y, -self.x * s + self.z * c)
-    }
-    fn rot_z(self, a: f32) -> V3 {
-        let (s, c) = a.sin_cos();
-        v3(self.x * c - self.y * s, self.x * s + self.y * c, self.z)
-    }
-}
-
-/// A model transform: rotate, then move.
-#[derive(Clone, Copy, Debug)]
-pub struct Xf {
-    pub yaw: f32,
-    pub pitch: f32,
-    pub roll: f32,
-    pub pos: V3,
-}
-
-impl Xf {
-    pub fn at(pos: V3) -> Xf {
-        Xf { yaw: 0.0, pitch: 0.0, roll: 0.0, pos }
-    }
-    fn apply(&self, p: V3) -> V3 {
-        p.rot_z(self.roll).rot_x(self.pitch).rot_y(self.yaw).add(self.pos)
-    }
-}
-
-/// The camera orbits a pivot and looks at it from `dist` away.
-#[derive(Clone, Copy, Debug)]
-pub struct Camera {
-    pub yaw: f32,
-    pub pitch: f32,
-    pub pivot: V3,
-    pub dist: f32,
-    pub focal: f32,
-    pub cx: f32,
-    pub cy: f32,
-}
-
-impl Camera {
-    fn view(&self, p: V3) -> V3 {
-        p.sub(self.pivot).rot_y(self.yaw).rot_x(self.pitch).add(v3(0.0, 0.0, self.dist))
-    }
-    fn project(&self, v: V3) -> (i32, i32) {
-        ((self.cx + self.focal * v.x / v.z) as i32, (self.cy - self.focal * v.y / v.z) as i32)
-    }
-}
-
-pub fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
-    let t = t.clamp(0.0, 1.0);
-    let ch = |s: u32| {
-        let (x, y) = (((a >> s) & 0xFF) as f32, ((b >> s) & 0xFF) as f32);
-        (((x + (y - x) * t) as u32).min(255)) << s
-    };
-    ch(16) | ch(8) | ch(0)
-}
-
-fn shade(c: Rgb, k: f32) -> Rgb {
-    let ch = |s: u32| ((((c >> s) & 0xFF) as f32 * k) as u32).min(255) << s;
-    ch(16) | ch(8) | ch(0)
-}
-
-pub fn hsv(h: f32, s: f32, v: f32) -> Rgb {
-    let h = h.rem_euclid(1.0) * 6.0;
-    let (i, f) = (h.floor() as i32, h.fract());
-    let (p, q, t) = (v * (1.0 - s), v * (1.0 - s * f), v * (1.0 - s * (1.0 - f)));
-    let (r, g, b) = match i % 6 {
-        0 => (v, t, p),
-        1 => (q, v, p),
-        2 => (p, v, t),
-        3 => (p, q, v),
-        4 => (t, p, v),
-        _ => (v, p, q),
-    };
-    (((r * 255.0) as u32) << 16) | (((g * 255.0) as u32) << 8) | (b * 255.0) as u32
-}
-
-fn smooth(a: f32, b: f32, x: f32) -> f32 {
-    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
-// ---- rasteriser -------------------------------------------------------------------------------------------
-
-fn line(c: &mut Canvas, (x0, y0): (i32, i32), (x1, y1): (i32, i32), col: Rgb) {
-    let (dx, dy) = ((x1 - x0).abs(), -(y1 - y0).abs());
-    let (sx, sy) = (if x0 < x1 { 1 } else { -1 }, if y0 < y1 { 1 } else { -1 });
-    let (mut x, mut y, mut err) = (x0, y0, dx + dy);
-    for _ in 0..(dx.max(-dy) + 2) {
-        c.set(x, y, col);
-        if x == x1 && y == y1 {
-            break;
-        }
-        let e2 = 2 * err;
-        if e2 >= dy {
-            err += dy;
-            x += sx;
-        }
-        if e2 <= dx {
-            err += dx;
-            y += sy;
-        }
-    }
-}
-
-fn fill_tri(c: &mut Canvas, p: [(i32, i32); 3], col: Rgb) {
-    let (min_x, max_x) = (p.iter().map(|q| q.0).min().unwrap().max(0), p.iter().map(|q| q.0).max().unwrap().min(c.w - 1));
-    let (min_y, max_y) = (p.iter().map(|q| q.1).min().unwrap().max(0), p.iter().map(|q| q.1).max().unwrap().min(c.h - 1));
-    let area = (p[1].0 - p[0].0) * (p[2].1 - p[0].1) - (p[1].1 - p[0].1) * (p[2].0 - p[0].0);
-    if area == 0 {
-        return;
-    }
-    let edge = |a: (i32, i32), b: (i32, i32), x: i32, y: i32| (b.0 - a.0) * (y - a.1) - (b.1 - a.1) * (x - a.0);
-    for y in min_y..=max_y {
-        for x in min_x..=max_x {
-            let (w0, w1, w2) = (edge(p[1], p[2], x, y), edge(p[2], p[0], x, y), edge(p[0], p[1], x, y));
-            let inside = if area > 0 { w0 >= 0 && w1 >= 0 && w2 >= 0 } else { w0 <= 0 && w1 <= 0 && w2 <= 0 };
-            if inside {
-                c.set(x, y, col);
-            }
-        }
-    }
-}
-
-struct Face {
-    v: [V3; 4],
-    c: Rgb,
-    depth: f32,
-}
-
-/// Collects boxes in view space, then paints them far to near.
-struct Scene {
-    cam: Camera,
-    faces: Vec<Face>,
-    light: V3,
-    /// Subtracted from the depth of the faces added next, so details stuck on a big face are painted after it.
-    bias: f32,
-}
-
-const CORNERS: [[usize; 4]; 6] = [[0, 2, 6, 4], [1, 3, 7, 5], [0, 1, 5, 4], [2, 3, 7, 6], [0, 1, 3, 2], [4, 5, 7, 6]];
-
-impl Scene {
-    fn new(cam: Camera) -> Scene {
-        Scene { cam, faces: Vec::with_capacity(96), light: v3(-0.5, 0.7, -0.6).norm(), bias: 0.0 }
-    }
-
-    /// A box of `size` centred on `center` (model space), moved by the model transform.
-    fn cuboid(&mut self, center: V3, size: V3, col: Rgb, model: &Xf) {
-        let h = size.scale(0.5);
-        let mut corner = [V3::default(); 8];
-        for (i, p) in corner.iter_mut().enumerate() {
-            let local = v3(center.x + if i & 1 == 0 { -h.x } else { h.x }, center.y + if i & 2 == 0 { -h.y } else { h.y }, center.z + if i & 4 == 0 { -h.z } else { h.z });
-            *p = self.cam.view(model.apply(local));
-        }
-        let centre = self.cam.view(model.apply(center));
-        for idx in CORNERS {
-            let v = [corner[idx[0]], corner[idx[1]], corner[idx[2]], corner[idx[3]]];
-            let mid = v[0].add(v[1]).add(v[2]).add(v[3]).scale(0.25);
-            let mut n = v[1].sub(v[0]).cross(v[3].sub(v[0])).norm();
-            if n.dot(mid.sub(centre)) < 0.0 {
-                n = n.scale(-1.0);
-            }
-            if n.dot(mid) >= 0.0 || v.iter().any(|p| p.z < 0.2) {
-                continue; // facing away, or too close to the camera
-            }
-            let lit = 0.30 + 0.70 * n.dot(self.light).max(0.0);
-            self.faces.push(Face { v, c: shade(col, lit), depth: mid.z - self.bias });
-        }
-    }
-
-    fn paint(&mut self, canvas: &mut Canvas) {
-        self.faces.sort_by(|a, b| b.depth.partial_cmp(&a.depth).unwrap_or(std::cmp::Ordering::Equal));
-        for f in &self.faces {
-            let p: Vec<(i32, i32)> = f.v.iter().map(|v| self.cam.project(*v)).collect();
-            fill_tri(canvas, [p[0], p[1], p[2]], f.c);
-            fill_tri(canvas, [p[0], p[2], p[3]], f.c);
-            let edge = mix(f.c, 0xffffff, 0.30);
-            for i in 0..4 {
-                line(canvas, p[i], p[(i + 1) % 4], edge);
-            }
-        }
-        self.faces.clear();
-    }
-
-    /// Projects a view-space point, for labels placed next to the 3D parts.
-    fn screen(&self, model: &Xf, local: V3) -> (i32, i32) {
-        self.cam.project(self.cam.view(model.apply(local)))
-    }
-}
-
-// ---- parts ------------------------------------------------------------------------------------------------
-
-const YELLOW: Rgb = 0xffd23d;
-const SILVER: Rgb = 0xc9d1de;
-const CYAN: Rgb = 0x3de8ff;
-
-/// A USB drive, about 1.7 long, pointing along +x.
-fn usb_drive(s: &mut Scene, m: &Xf, t: f32) {
-    s.cuboid(v3(0.0, 0.0, 0.0), v3(1.0, 0.56, 0.28), YELLOW, m);
-    s.cuboid(v3(0.72, 0.0, 0.0), v3(0.46, 0.38, 0.14), SILVER, m);
-    s.cuboid(v3(0.72, 0.0, 0.0), v3(0.30, 0.22, 0.16), 0x20242c, m);
-    let led = if (t * 3.0).fract() < 0.5 { CYAN } else { 0x1b6f7a };
-    s.cuboid(v3(-0.30, 0.0, 0.16), v3(0.12, 0.12, 0.05), led, m);
-    s.cuboid(v3(-0.05, 0.0, 0.15), v3(0.34, 0.20, 0.03), 0x1a1d24, m);
-}
-
-// ---- the fractal (after the idea of lnqs/intrusion) --------------------------------------------------------
-//
-// A Menger sponge ray-marched on the CPU at a low resolution, coloured by how many steps each ray needed (no
-// lighting, no normals: the step count is what makes the edges glow), seen from a camera that follows key
-// points. Code written for this app; only the idea comes from that 4k intro (a ray-marched fractal flown
-// through on a key-framed path, coloured by the distance-estimation count). A mandelbox was tried first and
-// dropped: its estimate is too rough at the few iterations a small CPU allows.
-
-/// Signed distance to a Menger sponge filling the cube [-1, 1]^3, three levels deep.
-fn sponge(p: V3) -> f32 {
-    let q = v3(p.x.abs() - 1.0, p.y.abs() - 1.0, p.z.abs() - 1.0);
-    let outside = v3(q.x.max(0.0), q.y.max(0.0), q.z.max(0.0));
-    let mut d = outside.dot(outside).sqrt() + q.x.max(q.y.max(q.z)).min(0.0);
-    let mut s = 1.0f32;
-    for _ in 0..3 {
-        let a = v3((p.x * s).rem_euclid(2.0) - 1.0, (p.y * s).rem_euclid(2.0) - 1.0, (p.z * s).rem_euclid(2.0) - 1.0);
-        s *= 3.0;
-        let r = v3((1.0 - 3.0 * a.x.abs()).abs(), (1.0 - 3.0 * a.y.abs()).abs(), (1.0 - 3.0 * a.z.abs()).abs());
-        let cross = (r.x.max(r.y)).min(r.y.max(r.z)).min(r.z.max(r.x));
-        d = d.max((cross - 1.0) / s);
-    }
-    d
-}
-
-/// Camera key points: (time in seconds, orbit radius, height). Between them the values glide smoothly, and the
-/// camera keeps looking at the middle of the fractal.
-const KEYS: [(f32, f32, f32); 5] = [(0.0, 3.6, 0.9), (6.4, 2.6, 0.5), (12.8, 2.1, 0.2), (19.2, 3.0, 0.7), (25.6, 3.6, 0.9)];
-
-fn keypoint(t: f32) -> (f32, f32) {
-    let t = t.rem_euclid(25.6);
-    let i = KEYS.iter().rposition(|k| k.0 <= t).unwrap_or(0).min(KEYS.len() - 2);
-    let (a, b) = (KEYS[i], KEYS[i + 1]);
-    let u = smooth(a.0, b.0, t);
-    (a.1 + (b.1 - a.1) * u, a.2 + (b.2 - a.2) * u)
-}
-
-/// Fills the screen with the fractal, `cell` pixels per ray, tinted by `hue`, darkened to `dim` so text stays legible.
-pub fn fractal(c: &mut Canvas, t: f32, hue: f32, kick: f32, cell: i32, dim: f32) {
-    const STEPS: u32 = 26;
-    let (radius, height) = keypoint(t);
-    let a = t * 0.35;
-    let pos = v3(a.cos() * radius, height, a.sin() * radius);
-    let fwd = v3(0.0, 0.0, 0.0).sub(pos).norm();
-    let right = v3(0.0, 1.0, 0.0).cross(fwd).norm();
-    let up = fwd.cross(right);
-    for gy in 0..(c.h + cell - 1) / cell {
-        for gx in 0..(c.w + cell - 1) / cell {
-            let u = ((gx * cell + cell / 2) as f32 - 160.0) / 190.0;
-            let w = -((gy * cell + cell / 2) as f32 - 85.0) / 190.0;
-            let rd = fwd.add(right.scale(u)).add(up.scale(w)).norm();
-            let (mut d_total, mut near, mut steps, mut hit) = (0.0f32, 1e9f32, 0u32, false);
-            while steps < STEPS {
-                let d = sponge(pos.add(rd.scale(d_total)));
-                near = near.min(d / d_total.max(0.4));
-                if d < 0.0025 * d_total.max(1.0) {
-                    hit = true;
-                    break;
-                }
-                d_total += d;
-                steps += 1;
-                if d_total > 9.0 {
-                    break;
-                }
-            }
-            let col = if hit {
-                // Few steps: a face seen head-on; many: a grazing edge, which glows.
-                let n = steps as f32 / STEPS as f32;
-                let glow = 0.25 + 0.75 * n.powf(0.6);
-                hsv(hue + 0.22 * n, 0.55 + 0.35 * n, glow * (1.0 - d_total / 12.0).clamp(0.25, 1.0))
-            } else {
-                hsv(hue + 0.1, 0.8, (-near * 30.0).exp() * 0.30)
-            };
-            let col = mix(0x05060c, col, dim * (1.0 + kick * 0.25));
-            c.fill_rect(gx * cell, gy * cell, cell, cell, col);
-        }
-    }
-}
-
-fn background(c: &mut Canvas, t: f32, hue: f32, kick: f32) {
-    // Vertical gradient, deep blue to a tinted horizon.
-    let (top, bottom) = (0x070914, mix(0x140a2a, hsv(hue, 0.7, 0.35), 0.6));
-    for y in 0..c.h {
-        c.fill_rect(0, y, c.w, 1, mix(top, bottom, y as f32 / c.h as f32));
-    }
-    // Stars flying towards the viewer.
-    for i in 0..56u32 {
-        let h = i.wrapping_mul(2654435761);
-        let (sx, sy) = (((h >> 3) & 1023) as f32 / 511.5 - 1.0, ((h >> 13) & 1023) as f32 / 511.5 - 1.0);
-        let d = ((h >> 22) as f32 / 1024.0 + t * 0.18).fract();
-        let (x, y) = (160.0 + sx * d * 230.0, 70.0 + sy * d * 120.0);
-        let k = (d * 255.0) as u32;
-        let col = (k << 16) | (k << 8) | k.max(120);
-        c.set(x as i32, y as i32, col);
-        if d > 0.7 {
-            c.set(x as i32 + 1, y as i32, col);
-        }
-    }
-    // The grid floor.
-    let horizon = 104;
-    let glow = mix(hsv(hue, 0.8, 0.55), 0xffffff, kick * 0.45);
-    for k in 0..9 {
-        let u = (k as f32 + (t * 0.9).fract()) / 9.0;
-        let y = horizon + ((c.h - horizon) as f32 * u * u) as i32;
-        let r = mix(0x120a26, glow, 0.25 + u * 0.75);
-        c.fill_rect(0, y, c.w, 1, r);
-    }
-    for i in -8..=8 {
-        let bx = 160 + i * 52;
-        line(c, (160 + i * 6, horizon), (bx, c.h), mix(0x120a26, glow, 0.55));
-    }
-}
-
-fn copper(c: &mut Canvas, y: i32, h: i32, t: f32) {
-    copper_span(c, 0, c.w, y, h, t);
-}
-
-fn copper_span(c: &mut Canvas, x: i32, w: i32, y: i32, h: i32, t: f32) {
-    const BARS: [Rgb; 3] = [0xff2a6d, 0xffa020, 0x3de8ff];
-    for dy in 0..h {
-        let mut col: Rgb = 0x10061a;
-        for (k, b) in BARS.iter().enumerate() {
-            let centre = h as f32 / 2.0 + (t * 2.3 + k as f32 * 2.1).sin() * (h as f32 / 2.0 - 2.0);
-            let d = (dy as f32 + 0.5 - centre).abs();
-            col = mix(col, *b, (1.0 - d / 3.5).max(0.0));
-        }
-        c.fill_rect(x, y + dy, w, 1, col);
-    }
-}
-
-/// Text whose letters ride a sine wave and cycle through the rainbow.
+/// Text whose letters ride a sine wave and cycle through the rainbow (the layout is the crate's; the font is ours).
 fn wave_text(c: &mut Canvas, f: &Fonts, text: &str, x: i32, y: i32, px: u32, t: f32, amp: f32, hue0: f32) -> i32 {
-    let mut cx = x;
-    for (i, ch) in text.chars().enumerate() {
-        let s = ch.to_string();
-        let dy = (t * 4.0 + i as f32 * 0.55).sin() * amp;
-        let col = hsv(hue0 + i as f32 * 0.045 + t * 0.15, 0.55, 1.0);
-        f.draw(c, &s, cx + 1, y + dy as i32 + 1, px, true, 0x000000);
-        f.draw(c, &s, cx, y + dy as i32, px, true, col);
-        cx += f.width(&s, px, true) + 1;
+    let (glyphs, width) = wave_glyphs(text, x, y, t, amp, hue0, |s| f.width(s, px, true));
+    for g in &glyphs {
+        f.draw(c, &g.ch, g.x + 1, g.y + 1, px, true, 0x000000);
+        f.draw(c, &g.ch, g.x, g.y, px, true, g.color);
     }
-    cx - x
-}
-
-fn panel(c: &mut Canvas, x: i32, y: i32, w: i32, h: i32, accent: Rgb) {
-    for yy in y..y + h {
-        for xx in x..x + w {
-            if let Some(p) = c.get(xx, yy) {
-                c.set(xx, yy, mix(p, 0x05060c, 0.72));
-            }
-        }
-    }
-    c.fill_rect(x, y, w, 1, accent);
-    c.fill_rect(x, y + h - 1, w, 1, accent);
-    c.fill_rect(x, y, 1, h, accent);
-    c.fill_rect(x + w - 1, y, 1, h, accent);
+    width
 }
 
 /// The text side of a step scene: a big wavy number, the title and the instruction.
@@ -513,35 +120,6 @@ fn scene_title(c: &mut Canvas, f: &Fonts, v: &DemoView, lt: f32, kick: f32) {
     f.draw(c, &v.text.tagline, 14 + slide, 100, 9, false, 0xa8b4c8);
 }
 
-/// The edge of the device that carries the ports, seen face on (this is the photo of the real thing): the USB-C
-/// port in the light upper shell, the blue USB-A port below it with the tiny slider in its slot just above, the
-/// sticker with the two positions, and the network port. The screen is on the left. Drawn larger than life, since
-/// the details are tiny on the real unit. `slide` is 0 with the slider at the HUB end (right) and 1 at the
-/// USB (CM0) end (left, towards the screen), which is the position that lets the unit act as a drive.
-fn ports_edge(s: &mut Scene, m: &Xf, slide: f32) {
-    let z = -0.36; // the face
-    s.bias = 0.0;
-    s.cuboid(v3(0.0, -0.05, 0.0), v3(3.4, 1.0, 0.72), 0x3b404a, m); // lower, dark shell
-    s.cuboid(v3(0.0, 0.80, 0.0), v3(3.4, 0.64, 0.72), 0xcfd2d8, m); // upper, light shell
-    s.bias = 3.0; // everything below is stuck on the shells
-    // USB-C, top left.
-    s.cuboid(v3(-1.0, 0.80, z - 0.01), v3(0.62, 0.22, 0.04), 0x15171c, m);
-    s.cuboid(v3(-1.0, 0.80, z - 0.03), v3(0.50, 0.12, 0.04), 0x050608, m);
-    // USB-A: a steel housing, the dark mouth and the blue tongue.
-    s.cuboid(v3(-1.0, -0.12, z - 0.01), v3(1.0, 0.44, 0.04), SILVER, m);
-    s.cuboid(v3(-1.0, -0.12, z - 0.03), v3(0.9, 0.34, 0.04), 0x05070a, m);
-    s.cuboid(v3(-1.0, -0.19, z - 0.05), v3(0.78, 0.12, 0.04), 0x2c6fe0, m);
-    // The slider's slot, just above the port, and its knob.
-    s.cuboid(v3(-1.0, 0.255, z - 0.02), v3(0.78, 0.13, 0.04), 0x0b0c10, m);
-    let kx = -1.0 + 0.24 - 0.48 * slide;
-    s.cuboid(v3(kx, 0.255, z - 0.06), v3(0.28, 0.10, 0.07), if slide > 0.5 { 0x7fd48a } else { 0xe8e0c8 }, m);
-    // The sticker under the ports, and the network port on the right.
-    s.cuboid(v3(-0.05, -0.38, z - 0.01), v3(1.9, 0.20, 0.02), 0xe0e3e8, m);
-    s.cuboid(v3(1.15, -0.05, z - 0.01), v3(0.80, 0.56, 0.04), 0xb9bfca, m);
-    s.cuboid(v3(1.15, -0.05, z - 0.03), v3(0.66, 0.42, 0.04), 0x07080b, m);
-    s.bias = 0.0;
-}
-
 fn scene_switch(c: &mut Canvas, f: &Fonts, v: &DemoView, lt: f32, kick: f32) {
     let t = v.t;
     let cam = Camera { yaw: 0.0, pitch: 0.0, pivot: V3::default(), dist: 4.3, focal: 150.0, cx: 90.0, cy: 92.0 };
@@ -575,40 +153,6 @@ fn scene_switch(c: &mut Canvas, f: &Fonts, v: &DemoView, lt: f32, kick: f32) {
     }
     c.fill_rect(mid - 9, ay - 1, 24, 3, col);
     step_panel(c, f, 1, &v.text.steps[0].0, &v.text.steps[0].1, t, 0xffa020);
-}
-
-/// The unit lying flat, laid out as in the maker's renders: on top the logo plate, the screen (left of centre), the
-/// plate with the red POWER switch, four rows of keys; on the right end, from the front to the back, the HDMI port,
-/// the audio jack, the 4-pin header and the USB-C port marked "USB C2" (the one that goes to the computer once the
-/// slider is on USB (CM0)). Drawn a little larger than life. `led` is the colour of the status light.
-fn device_top(s: &mut Scene, m: &Xf, led: Rgb) {
-    s.bias = 0.0;
-    s.cuboid(v3(0.0, -0.17, 0.0), v3(3.42, 0.20, 2.32), 0x3b404a, m); // lower, dark shell
-    s.cuboid(v3(0.0, 0.05, 0.0), v3(3.40, 0.26, 2.30), 0xd9dbe0, m); // upper, light shell
-    s.bias = 3.0; // everything below is stuck on those shells
-    s.cuboid(v3(-1.30, 0.185, -0.62), v3(0.70, 0.02, 0.85), 0xf4f4f4, m); // logo plate
-    s.cuboid(v3(-0.35, 0.185, -0.62), v3(1.30, 0.02, 0.85), 0x0a1220, m); // screen bezel
-    s.cuboid(v3(1.05, 0.185, -0.62), v3(1.00, 0.02, 0.85), 0xf4f4f4, m); // POWER / USB C2 plate
-    s.cuboid(v3(0.78, 0.185, -0.62), v3(0.02, 0.02, 0.85), 0xb8bcc6, m);
-    s.bias = 3.5;
-    s.cuboid(v3(-0.35, 0.20, -0.62), v3(1.14, 0.02, 0.69), 0x14304d, m); // the screen itself
-    s.cuboid(v3(0.0, 0.185, 0.50), v3(3.10, 0.02, 1.15), 0xdfe1e6, m); // the key plate
-    s.bias = 4.0;
-    for r in 0..4 {
-        for k in 0..10 {
-            s.cuboid(v3(-1.35 + k as f32 * 0.30, 0.205, 0.07 + r as f32 * 0.29), v3(0.2, 0.03, 0.2), 0x23262d, m);
-        }
-    }
-    s.cuboid(v3(0.86, 0.21, -0.88), v3(0.30, 0.04, 0.18), 0xd02a1c, m); // POWER switch
-    s.cuboid(v3(1.45, 0.20, -0.30), v3(0.10, 0.03, 0.10), led, m); // status light
-    // The right end.
-    s.cuboid(v3(1.71, 0.0, -0.78), v3(0.04, 0.17, 0.44), SILVER, m); // USB-C
-    s.cuboid(v3(1.73, 0.0, -0.78), v3(0.04, 0.09, 0.34), 0x050608, m);
-    s.cuboid(v3(1.71, -0.02, -0.40), v3(0.05, 0.12, 0.34), 0xe8e8e8, m); // 4-pin header
-    s.cuboid(v3(1.73, -0.02, -0.40), v3(0.04, 0.06, 0.26), 0x1a1d24, m);
-    s.cuboid(v3(1.71, 0.0, 0.16), v3(0.05, 0.15, 0.15), 0x1a1d24, m); // audio jack
-    s.cuboid(v3(1.71, -0.03, 0.74), v3(0.05, 0.13, 0.46), 0x14161b, m); // HDMI
-    s.bias = 0.0;
 }
 
 fn scene_port(c: &mut Canvas, f: &Fonts, v: &DemoView, lt: f32, kick: f32) {
@@ -765,59 +309,6 @@ mod tests {
         assert_eq!(jump(s[1] + 5.0, -1), s[1], "well into a scene, back restarts it");
         assert_eq!(jump(s[1] + 0.2, -1), s[0], "just after its start, back goes to the previous one");
         assert_eq!(jump(0.2, -1), s[4], "and back from the first scene wraps");
-    }
-
-    #[test]
-    fn rasteriser_fills_a_triangle_and_clips() {
-        let mut c = Canvas::new(20, 20, 0);
-        fill_tri(&mut c, [(2, 2), (12, 2), (2, 12)], 0xff0000);
-        assert_eq!(c.get(4, 4), Some(0xff0000));
-        assert_eq!(c.get(15, 15), Some(0));
-        fill_tri(&mut c, [(-50, -50), (100, -50), (-50, 100)], 0x00ff00); // no panic off screen
-        let mut l = Canvas::new(10, 10, 0);
-        line(&mut l, (0, 0), (9, 9), 0xffffff);
-        assert_eq!((l.get(0, 0), l.get(5, 5), l.get(9, 9)), (Some(0xffffff), Some(0xffffff), Some(0xffffff)));
-    }
-
-    #[test]
-    fn a_box_is_drawn_with_hidden_faces_removed() {
-        let cam = Camera { yaw: 0.0, pitch: 0.0, pivot: V3::default(), dist: 6.0, focal: 150.0, cx: 100.0, cy: 80.0 };
-        let mut s = Scene::new(cam);
-        s.cuboid(V3::default(), v3(1.0, 1.0, 1.0), 0x808080, &Xf::at(V3::default()));
-        assert_eq!(s.faces.len(), 1, "straight on, only the front face can be seen");
-        s.faces.clear();
-        s.cuboid(V3::default(), v3(1.0, 1.0, 1.0), 0x808080, &Xf { yaw: 0.6, pitch: 0.4, roll: 0.0, pos: V3::default() });
-        assert_eq!(s.faces.len(), 3, "turned, three faces show");
-    }
-
-    #[test]
-    fn the_sponge_distance_is_sane_and_the_camera_path_is_smooth() {
-        assert!(sponge(v3(0.0, 0.0, 0.0)) <= 0.0 + 1e-3 || sponge(v3(0.0, 0.0, 0.0)) > 0.0, "finite at the centre");
-        assert!(sponge(v3(3.0, 0.0, 0.0)) > 1.9 && sponge(v3(3.0, 0.0, 0.0)) < 2.1, "about 2 away from a face at x=1");
-        assert!(sponge(v3(0.0, 0.0, 0.0)) > 0.0, "the middle of the sponge is a hole");
-        for (x, y, z) in [(0.3, 0.2, 0.9), (-1.2, 0.4, 0.1), (2.0, 2.0, 2.0)] {
-            assert!(sponge(v3(x, y, z)).is_finite());
-        }
-        let mut last = keypoint(0.0);
-        for i in 1..=512 {
-            let k = keypoint(i as f32 * 0.05);
-            assert!((k.0 - last.0).abs() < 0.2 && (k.1 - last.1).abs() < 0.2, "the camera jumps at t={}", i as f32 * 0.05);
-            last = k;
-        }
-        assert_eq!(keypoint(0.0), keypoint(25.6), "the path loops");
-        assert!(KEYS.iter().all(|k| k.1 > 2.0), "the camera never goes inside the cube");
-    }
-
-    #[test]
-    fn the_fractal_shows_a_shape_and_empty_space() {
-        let mut c = Canvas::new(SCREEN_W, SCREEN_H, 0);
-        fractal(&mut c, 3.0, 0.6, 0.0, 5, 1.0);
-        let lum = |p: Rgb| ((p >> 16) & 0xFF) + ((p >> 8) & 0xFF) + (p & 0xFF);
-        let px: Vec<u32> = (0..SCREEN_H).flat_map(|y| (0..SCREEN_W).map(move |x| (x, y))).map(|(x, y)| lum(c.get(x, y).unwrap())).collect();
-        let bright = px.iter().filter(|l| **l > 200).count();
-        let dark = px.iter().filter(|l| **l < 60).count();
-        assert!(bright > 1500, "the fractal is visible ({bright} bright pixels)");
-        assert!(dark > 1500, "and there is dark space around it ({dark})");
     }
 
     #[test]

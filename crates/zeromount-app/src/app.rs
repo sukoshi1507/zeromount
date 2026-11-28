@@ -154,6 +154,8 @@ pub struct App {
     blink_on: bool,
     launch_checked: bool,
     demo: bool,
+    /// With `--demo` the animation clock is frozen at `demo_base`, so a screenshot is the same every time.
+    frozen: bool,
     dirty: bool,
     pub want_quit: bool,
 }
@@ -232,6 +234,7 @@ impl App {
             blink_on: true,
             launch_checked: false,
             demo: false,
+            frozen: false,
             dirty: true,
             want_quit: false,
         };
@@ -780,7 +783,12 @@ impl App {
 
     /// Seconds into the demo loop.
     fn demo_time(&self, now: Instant) -> f32 {
-        (self.demo_base + now.duration_since(self.demo_started).as_secs_f32()).rem_euclid(demo::LENGTH)
+        (self.demo_base + self.elapsed(now, self.demo_started)).rem_euclid(demo::LENGTH)
+    }
+
+    /// Seconds since `since`, or 0 while the clock is frozen.
+    fn elapsed(&self, now: Instant, since: Instant) -> f32 {
+        if self.frozen { 0.0 } else { now.duration_since(since).as_secs_f32() }
     }
 
     fn key_demo(&mut self, key: Key, now: Instant) {
@@ -1075,7 +1083,7 @@ impl App {
             tr(l, Str::LBack)
         );
         LiveView {
-            t: now.duration_since(self.started).as_secs_f32(),
+            t: self.demo_base + self.elapsed(now, self.started),
             state,
             title: tr(l, Str::UsbDrive).to_uppercase(),
             name: mounted_name(m, l),
@@ -1245,7 +1253,7 @@ impl App {
             }
             Screen::Downloads(sel) => {
                 v.title = t(Str::Downloads);
-                v.raster = Some(now.duration_since(self.started).as_secs_f32());
+                v.raster = Some(self.demo_base + self.elapsed(now, self.started));
                 v.hints = vec![self.hint("S", Str::LStartList), self.hint("Enter", Str::LCancel), self.hint("M", Str::LMusic), self.hint("Esc", Str::LBack)];
                 let rows = self
                     .downloads
@@ -1348,6 +1356,7 @@ impl App {
     /// Fills the app with sample data and opens `scene`, to render the screens on a machine without a device.
     pub fn demo(&mut self, scene: &str) {
         self.demo = true;
+        self.frozen = true;
         let img = |n: &str, size: u64, mode| Image { name: n.into(), path: n.into(), size, mode };
         self.images = vec![img("omarchy-4.5.0-x86.iso", 6_540_910_592, Mode::Disk), img("debian-13-netinst.iso", 700_000_000, Mode::Cdrom), img("rescue/gparted.iso", 480_000_000, Mode::Disk)];
         self.free = Some(14_200_000_000);

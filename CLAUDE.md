@@ -31,6 +31,12 @@ them). Rewrite of Mountable (python, s0liton, GPL-3.0) without a daemon and with
   (no descriptions); all URLs were checked on 2026-11-28 (sizes match; SourceForge answers 403 to HEAD but 206 to GET).
   Tails and Omarchy come from their publishers' own checksum files. Versions are pinned: bump by hand.
 - Downloads run in background threads of the app; `Downloads::shutdown()` on exit kills curl and keeps the .part files.
+- The 3D engine, the CardputerZero model, the demoscene parts (timeline, backdrop, copper bars, fractal) and the chiptune
+  synthesiser/tracks/player live in the shared crate https://github.com/sukoshi1507/zerostack-cardputer3d (git
+  dependency, pinned by tag; a path outside the repo would break clones). zeromount keeps its scenes, its texts, its
+  fonts and the app. After moving that code out, the 67 reference frames (every screen, both languages, the demo over its
+  whole length) were identical to the pixel and both tracks identical to the byte. Screens made with `--demo` have a
+  frozen clock, so a capture is the same every time.
 - "How to connect" = demo (crates/zeromount-ui/src/demo.rs + zeromount-app/src/music.rs Track::Demo). Both share
   BPM and the 32-bar timeline (demo::SCENE_BARS), a test checks the scene starts fall on bar lines. Music goes through
   `pw-cat --raw` (PipeWire) with `aplay` as fallback; tracks are rendered once (OnceLock) and prewarmed at start

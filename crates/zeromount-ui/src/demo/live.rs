@@ -5,6 +5,7 @@
 //! what the controller says (not attached, configured, suspended, ejected by the host).
 
 use super::*;
+use zerostack_cardputer3d::props::monitor;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum LiveState {
@@ -68,13 +69,7 @@ pub fn render(c: &mut Canvas, f: &Fonts, v: &LiveView) {
         LiveState::Ejected => 0x0b3a30,
         LiveState::NotPlugged => 0x050608,
     };
-    s.bias = 0.0;
-    s.cuboid(v3(0.0, 1.12, 0.2), v3(3.4, 2.1, 0.14), 0x20242c, &mon);
-    s.cuboid(v3(0.0, 0.0, 0.25), v3(0.3, 0.5, 0.2), 0x20242c, &mon);
-    s.cuboid(v3(0.0, -0.22, 0.25), v3(1.3, 0.08, 0.6), 0x20242c, &mon);
-    s.bias = 3.0;
-    s.cuboid(v3(0.0, 1.12, 0.12), v3(3.2, 1.9, 0.04), screen_col, &mon);
-    s.bias = 0.0;
+    monitor(&mut s, &mon, screen_col);
 
     // The plug and the cable. Unplugged, the plug hovers at the port, bobbing; plugged, it sits in it.
     let port_x = -2.15 + 1.75;

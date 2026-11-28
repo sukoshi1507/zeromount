@@ -106,6 +106,25 @@ impl Canvas {
     }
 }
 
+/// Lets the 3D and demo parts of zerostack-cardputer3d draw on a `Canvas`.
+impl zerostack_cardputer3d::Surface for Canvas {
+    fn width(&self) -> i32 {
+        self.w
+    }
+    fn height(&self) -> i32 {
+        self.h
+    }
+    fn set(&mut self, x: i32, y: i32, c: Rgb) {
+        Canvas::set(self, x, y, c)
+    }
+    fn get(&self, x: i32, y: i32) -> Option<Rgb> {
+        Canvas::get(self, x, y)
+    }
+    fn fill_rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: Rgb) {
+        Canvas::fill_rect(self, x, y, w, h, c)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3
+- Internal: the 3D engine, the CardputerZero model, the demoscene parts (timeline, backdrop, copper bars, fractal) and
+  the chiptune synthesiser, tracks and player now come from the shared crate
+  [zerostack-cardputer3d](https://github.com/sukoshi1507/zerostack-cardputer3d) (pinned to v0.1.0). Nothing changes on
+  screen or in the sound: 67 reference frames (every screen, both languages, the demo over its whole length) are
+  identical to the pixel and both tracks to the byte.
+- `--demo` freezes the animation clock, so a screenshot is the same every time.
+
 ## 0.1.2
 - The USB-C port to use is **C2**, on the opposite end of the unit next to the red POWER switch (not the USB-C on the
   USB-A edge): the demo's port scene now shows that end, the texts name it.
