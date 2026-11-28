@@ -1,0 +1,15 @@
+[package]
+name = "zeromount-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "ZeroMount for the CardputerZero: present disk images over USB"
+
+[[bin]]
+name = "zeromount"
+path = "src/main.rs"
+
+[dependencies]
+zeromount-core = { path = "../zeromount-core" }
+zeromount-ui = { path = "../zeromount-ui" }
+zeroize = "1"

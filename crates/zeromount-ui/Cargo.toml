@@ -1,0 +1,10 @@
+[package]
+name = "zeromount-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Software renderer of the 320x170 ZeroMount screens"
+
+[dependencies]
+ab_glyph = "0.2"
+memmap2 = "0.9"
