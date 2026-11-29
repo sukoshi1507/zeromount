@@ -40,13 +40,7 @@ pub fn find_udc(sys: &Sys) -> Option<String> {
     names.into_iter().next()
 }
 
-/// Seconds since boot, suspend included; unlike the wall clock it survives time changes.
-pub fn uptime() -> f64 {
-    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-    // SAFETY: `ts` is a valid out parameter.
-    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut ts) };
-    ts.tv_sec as f64 + ts.tv_nsec as f64 / 1e9
-}
+pub use crate::sys::uptime;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mounted {

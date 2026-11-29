@@ -16,7 +16,6 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
-use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -150,34 +149,15 @@ fn lock_file(dirs: &UserDirs) -> Option<File> {
     OpenOptions::new().create(true).read(true).write(true).truncate(false).open(jobs_dir(dirs).join("worker.lock")).ok()
 }
 
-/// A whole-file write lock request, for `fcntl`.
-fn whole_file_lock() -> libc::flock {
-    // SAFETY: `flock` is a plain C struct; all-zero is a valid starting value.
-    let mut fl: libc::flock = unsafe { std::mem::zeroed() };
-    fl.l_type = libc::F_WRLCK as _;
-    fl.l_whence = libc::SEEK_SET as _;
-    fl.l_start = 0;
-    fl.l_len = 0; // to the end of the file
-    fl.l_pid = 0; // required to be 0 for open-file-description locks
-    fl
-}
-
-/// True when a worker holds the lock. This only *asks* (an open-file-description lock query): it never takes the lock,
-/// not even for an instant, so the app looking at the downloads cannot make a starting worker think another one runs.
+/// True when a worker holds the lock. It only asks: it never takes the lock (see `sys::lock_is_held`).
 pub fn worker_running(dirs: &UserDirs) -> bool {
-    let Some(f) = lock_file(dirs) else { return false };
-    let mut fl = whole_file_lock();
-    // SAFETY: F_OFD_GETLK with a valid descriptor and a properly initialised `flock`; it only reads lock state.
-    let ok = unsafe { libc::fcntl(f.as_raw_fd(), libc::F_OFD_GETLK, &mut fl) } == 0;
-    ok && i32::from(fl.l_type) != libc::F_UNLCK
+    lock_file(dirs).is_some_and(|f| crate::sys::lock_is_held(&f))
 }
 
-/// Takes the worker lock (the lock lives as long as the returned file is open; it goes if the process dies).
+/// Takes the worker lock (it lives as long as the returned file is open; it goes if the process dies).
 fn acquire_worker_lock(dirs: &UserDirs) -> Option<File> {
     let f = lock_file(dirs)?;
-    let fl = whole_file_lock();
-    // SAFETY: F_OFD_SETLK with a valid descriptor; it fails at once rather than waiting if the lock is taken.
-    (unsafe { libc::fcntl(f.as_raw_fd(), libc::F_OFD_SETLK, &fl) } == 0).then_some(f)
+    crate::sys::try_lock(&f).then_some(f)
 }
 
 fn current_path(dirs: &UserDirs) -> PathBuf {
@@ -241,13 +221,7 @@ pub struct Downloads {
     spawn: Arc<dyn Fn(&UserDirs) + Send + Sync>,
 }
 
-pub fn free_bytes(path: &Path) -> Option<u64> {
-    use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: `c` is a valid C string and `st` a properly sized out parameter.
-    (unsafe { libc::statvfs(c.as_ptr(), &mut st) } == 0).then(|| st.f_bavail as u64 * st.f_frsize as u64)
-}
+pub use crate::sys::free_bytes;
 
 impl Downloads {
     /// The downloads of `dirs`; queued jobs left by an earlier run get a worker again.
@@ -607,14 +581,7 @@ fn fetch(job: &Job, part: &Path, opts: WorkerOptions) -> Result<(), Failure> {
             .stderr(Stdio::piped());
         // If the worker dies, curl must not live on writing the partial file: the next worker would start a second curl
         // on it. The kernel kills curl when its parent thread goes (PR_SET_PDEATHSIG).
-        // SAFETY: only async-signal-safe `prctl` is called between fork and exec.
-        unsafe {
-            use std::os::unix::process::CommandExt;
-            cmd.pre_exec(|| {
-                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
-                Ok(())
-            });
-        }
+        crate::sys::die_with_parent(&mut cmd);
         let mut child = cmd.spawn().map_err(|e| Failure::Message(format!("curl is not installed ({e})")))?;
         let (mut window, mut window_start, mut seen) = (have, Instant::now(), have);
         let status = loop {

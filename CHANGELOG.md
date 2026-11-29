@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3
+- Internal: the few `unsafe` calls of the core (clock, free space, download lock, curl dying with its worker) are now in one
+  module, `zeromount-core/src/sys.rs`, each behind a safe function with its invariants written down, and tested.
+- README: says that Japanese and Chinese are not done yet, and that the download worker really runs `curl`.
+
 ## 0.2.2
 - A running download shows its speed and one decimal under 10 % ("0.8%  695 KB/s"): a 6 GB image looked stuck at 0 %
   for minutes although it was moving.

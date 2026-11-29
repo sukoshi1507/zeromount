@@ -8,7 +8,8 @@ A Rust app of the ZeroStack family, independent of (and inspired by) [Mountable]
 - Optional **files drive** (FAT32 or exFAT) next to the image, for drivers and installers
 - Auto-unmount timer; the mount lives in the kernel and survives leaving the app
 - **No service**: a small root helper runs through `sudo` with the device password (kept in memory only while the app is open)
-- French and English interface
+- French and English interface. The other ZeroStack apps also speak Japanese and Chinese: not done here yet (a gap, not a
+  choice; the strings are in one file, `crates/zeromount-ui/src/i18n.rs`)
 
 ## Before you use it (required)
 
@@ -90,7 +91,7 @@ Images are named relative to `~/zeromount/images` and resolved there: nothing ou
 
 ## Requirements
 
-On the device: `curl` (downloads), `dosfstools` and `exfatprogs` (files drive, FAT32 and exFAT), `xz-utils` and `bzip2` (unpack `.xz` /
+On the device: `curl` (really used: the download worker runs it for every download, with resume), `dosfstools` and `exfatprogs` (files drive, FAT32 and exFAT), `xz-utils` and `bzip2` (unpack `.xz` /
 `.bz2` images), `kmod`, `sudo`, `fonts-noto-cjk`. The `dwc2` overlay must be enabled (it is on the stock
 CardputerZero images and on Gh0st OS).
 
