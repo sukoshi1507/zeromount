@@ -37,6 +37,15 @@ them). Rewrite of Mountable (python, s0liton, GPL-3.0) without a daemon and with
   fonts and the app. After moving that code out, the 67 reference frames (every screen, both languages, the demo over its
   whole length) were identical to the pixel and both tracks identical to the byte. Screens made with `--demo` have a
   frozen clock, so a capture is the same every time.
+- Downloads (core/src/download.rs): the app is only a client. Job files `~/zeromount/cache/downloads/<id>.json` (they embed
+  the catalog Entry), one worker = `zeromount-cardputer --download-worker --root DIR` started by `systemd-run --user
+  --unit=zeromount-downloads` (fallback: detached in its own process group). The worker holds an OFD lock on worker.lock;
+  the client PROBES it with F_OFD_GETLK and never takes it (taking it, even briefly, made starting workers quit: found
+  by a parallel test). `current` holds the id of the job in progress: a job file saying "running" while it is not the
+  current one is shown as Interrupted. Cancel = delete the job file (a busy worker notices). curl gets PR_SET_PDEATHSIG.
+  Verified on the device 2026-11-29: survives the app, killed worker -> interrupted -> resume -> SHA-256 right.
+  Why: downloads died with the app and after a 45 s Wi-Fi outage; the user reported them as "not working".
+- exFAT needs `exfatprogs` (mkfs.exfat): a Depends since 0.2.1. Z C F X = left/right/up/down (App::on_key, nav_alias).
 - Disk-activity page (T on the USB drive page): zeromount-core/src/activity.rs samples the sectors-read counter of the
   block device the image file lives on (st_dev -> /sys/dev/block/maj:min/stat, falling back on /sys/block/mmcblk0/stat)
   four times a second; the scope is zeromount-ui demo/activity.rs on the crate's `scope::waveform`. NOT verified on the

@@ -336,4 +336,16 @@ mod tests {
         let ms = start.elapsed().as_secs_f64() * 1000.0 / 60.0;
         assert!(ms < 40.0, "{ms:.1} ms per frame on this machine");
     }
+
+    #[test]
+    fn the_last_scroller_is_slow_enough_to_read() {
+        // It crossed the screen at about 345 px/s, too fast to read; it must stay at least 20 % slower than that.
+        let Ok(f) = Fonts::load(Lang::En) else { return };
+        for lang in [Lang::Fr, Lang::En] {
+            let text = crate::i18n::tr(lang, crate::i18n::Str::DemoScroller);
+            let width = f.width(text, 22, true) + text.chars().count() as i32;
+            let speed = (width + SCREEN_W) as f32 / (4.0 * BAR);
+            assert!(speed < 345.0 * 0.8, "{lang:?}: {speed:.0} px/s");
+        }
+    }
 }

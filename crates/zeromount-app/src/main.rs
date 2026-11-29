@@ -2,6 +2,7 @@
 //! ZeroMount for the CardputerZero: present disk images over USB.
 //!
 //!   zeromount [--sudo sudo] [--png OUT.png] [--demo SCENE] [--lang fr|en] [--music-wav OUT.wav] [--bench]
+//!   zeromount --download-worker [--root DIR]    (what the app starts to download in the background)
 //!
 //! `--png` renders the first frame to a file and exits (no display, no keyboard); `--demo` fills the app with
 //! sample data (scenes: home mounted switch plug idle connected warning images options categories catalog detail
@@ -30,6 +31,13 @@ fn fail(msg: &str) -> ! {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| "/tmp".into()));
+    // The download worker: the app starts its own binary this way (under a transient user unit of systemd) so that the
+    // downloads go on when the app is closed. No screen, no keyboard.
+    if args.iter().any(|a| a == "--download-worker") {
+        let root = arg_value(&args, "--root").map(PathBuf::from).unwrap_or_else(|| UserDirs::new(&home).root);
+        zeromount_core::download::run_worker(&UserDirs { root }, Default::default());
+        return;
+    }
     let lang = arg_value(&args, "--lang").map(|l| Lang::from_code(&l));
     let demo = arg_value(&args, "--demo");
     let dirs = if demo.is_some() { UserDirs::new(&std::env::temp_dir().join("zeromount-demo")) } else { UserDirs::new(&home) };

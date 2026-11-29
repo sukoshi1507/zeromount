@@ -64,8 +64,8 @@ Maintainer: sukoshi1507 <17269210+sukoshi1507@users.noreply.github.com>
 Installed-Size: ${SIZE}
 Section: utils
 Priority: optional
-Depends: fonts-noto-cjk, sudo, curl, kmod, mount, dosfstools, xz-utils, bzip2
-Recommends: exfatprogs, pipewire-bin | alsa-utils
+Depends: fonts-noto-cjk, sudo, curl, kmod, mount, dosfstools, exfatprogs, xz-utils, bzip2
+Recommends: pipewire-bin | alsa-utils
 Description: Present disk images over USB as a bootable drive
  Turns a CardputerZero into a USB drive that presents any ISO or disk image,
  so a computer can boot from it. Downloads images from a catalog with SHA-256

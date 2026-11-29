@@ -128,6 +128,9 @@ strings! {
     NoSpace => "Pas assez d'espace libre", "Not enough free space";
     // Downloads
     DlListed => "dans la liste", "in the list";
+    DlInterrupted => "interrompu", "interrupted";
+    DlWaitingNetwork => "attente du réseau", "waiting for network";
+    LResume => "reprendre", "resume";
     DlQueued => "en attente", "queued";
     DlDownloading => "téléchargement", "downloading";
     DlVerifying => "vérification", "verifying";
@@ -217,9 +220,9 @@ strings! {
     DemoS2B => "Reliez le port USB-C C2, à l'autre extrémité près de l'interrupteur POWER, à l'ordinateur avec un câble de données.", "Connect the USB-C C2 port, on the other end next to the POWER switch, to the computer with a data cable.";
     DemoS3T => "DÉMARRAGE", "BOOT";
     DemoS3B => "Allumez l'ordinateur et choisissez le disque dans son menu de démarrage.", "Power the computer on and pick the drive in its boot menu.";
-    DemoScroller => "   MERCI D'UTILISER ZEROMOUNT ...   CURSEUR CÔTÉ ÉCRAN (SLAVE) ...   CÂBLE DANS LE PORT USB-C C2 ...   MENU DE DÉMARRAGE DE L'ORDINATEUR ...   BON BOOT !   ", "   THANKS FOR USING ZEROMOUNT ...   SLIDER TO THE SCREEN SIDE (SLAVE) ...   CABLE IN THE USB-C C2 PORT ...   COMPUTER BOOT MENU ...   HAVE A GOOD BOOT!   ";
+    DemoScroller => "   ZEROMOUNT ...   CURSEUR CÔTÉ ÉCRAN = SLAVE ...   CÂBLE DANS LE USB-C C2 ...   BON BOOT !   ", "   ZEROMOUNT ...   SLIDER TO SCREEN SIDE = SLAVE ...   CABLE IN THE USB-C C2 ...   HAVE A GOOD BOOT!   ";
     DemoSummary => "1 CURSEUR · 2 USB-C C2 · 3 MENU DE DÉMARRAGE", "1 SLIDER · 2 USB-C C2 · 3 BOOT MENU";
-    DemoHints => "←→ scènes   M son   T texte   Échap retour", "←→ scenes   M sound   T text   Esc back";
+    DemoHints => "Z/C scènes   M son   T texte   Échap retour", "Z/C scenes   M sound   T text   Esc back";
     DemoReminder => "CURSEUR : CÔTÉ ÉCRAN = SLAVE", "SLIDER: SCREEN SIDE = SLAVE";
     DemoBoot1 => "Disque interne", "Internal disk";
     DemoBoot2 => "ZeroMount", "ZeroMount";

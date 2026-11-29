@@ -3,6 +3,7 @@
 //! Nothing is fetched to build the list. Entries are checked strictly; anything that does not pass is dropped.
 
 use crate::images::has_image_extension;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const BUNDLED: &str = include_str!("../../../catalog/catalog.json");
@@ -15,7 +16,7 @@ pub struct Category {
     pub name: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EntryMode {
     Disk,
     Cdrom,
@@ -23,7 +24,7 @@ pub enum EntryMode {
     File,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
     pub id: String,
     pub name: String,
@@ -120,7 +121,8 @@ fn parse_entry(v: &Value, categories: &[Category]) -> Option<Entry> {
         compression,
         mode,
     };
-    let ok = categories.iter().any(|c| c.id == e.category)
+    let ok = e.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.') && !e.id.starts_with('.') && e.id.len() <= 80
+        && categories.iter().any(|c| c.id == e.category)
         && e.url.starts_with("https://")
         && safe_filename(&e.filename)
         && e.sha256.len() == 64

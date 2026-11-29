@@ -40,6 +40,12 @@ fn mkfs_command(format: DriveFormat) -> Vec<&'static str> {
 }
 
 /// Creates the drive, replacing any existing one. Sparse: space is only used as files are added.
+/// The message when the tool that formats the files drive is missing, with the package that has it.
+pub fn not_installed(tool: &str) -> String {
+    let package = if tool == "mkfs.exfat" { "exfatprogs" } else { "dosfstools" };
+    format!("{tool} is not installed (sudo apt install {package})")
+}
+
 pub fn create(file: &Path, format: DriveFormat, size_mb: u32) -> Result<DriveInfo, String> {
     let size = size_mb as u64 * 1024 * 1024;
     let existing = std::fs::metadata(file).map(|m| m.len()).unwrap_or(0);
@@ -58,7 +64,7 @@ pub fn create(file: &Path, format: DriveFormat, size_mb: u32) -> Result<DriveInf
             .args(&cmd[1..])
             .arg(&tmp)
             .output()
-            .map_err(|_| format!("{} is not installed", cmd[0]))?;
+            .map_err(|_| not_installed(cmd[0]))?;
         if !out.status.success() {
             let err = String::from_utf8_lossy(&out.stderr);
             return Err(format!("could not format the files drive: {}", err.trim().chars().take(100).collect::<String>()));
@@ -128,6 +134,22 @@ mod tests {
         std::fs::create_dir(t.path().join("shared")).unwrap();
         assert!(!is_attached(&t.path().join("shared")));
         assert!(!is_attached(&t.path().join("missing")));
+    }
+
+    #[test]
+    fn a_missing_formatter_names_the_package_to_install() {
+        assert_eq!(not_installed("mkfs.exfat"), "mkfs.exfat is not installed (sudo apt install exfatprogs)");
+        assert_eq!(not_installed("mkfs.vfat"), "mkfs.vfat is not installed (sudo apt install dosfstools)");
+    }
+
+    #[test]
+    fn exfat_is_created_too_when_its_tool_exists() {
+        if Command::new("mkfs.exfat").arg("-V").output().is_err() {
+            return; // exfatprogs is not installed on this machine
+        }
+        let t = tempfile::tempdir().unwrap();
+        let i = create(&t.path().join("d.img"), DriveFormat::Exfat, 64).unwrap();
+        assert_eq!(i, DriveInfo { format: DriveFormat::Exfat, size_mb: 64 });
     }
 
     #[test]

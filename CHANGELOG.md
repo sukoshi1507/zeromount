@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.1
+- **exFAT works.** `exfatprogs` (which has `mkfs.exfat`) was only a recommended package, so choosing exFAT for the files
+  drive failed with "mkfs.exfat is not installed". It is now a dependency, and the message names the package.
+- **Downloads go on without the app.** They no longer live and die with the app: a worker (the app's own binary started
+  as `--download-worker` under a transient user unit of systemd) does them, and the app only shows the progress. Close the
+  app, come back later: the download is still there. After a reboot, or if the worker is killed, a download shows as
+  *interrupted* and Enter resumes it from its partial file.
+- **A network that drops no longer kills a download.** On a Wi-Fi hiccup the worker waits and tries again, and only gives
+  up after 30 minutes without a single byte; a server that refuses is tried 5 times. The row says "waiting for network".
+  A failed download keeps its partial file: Enter resumes it, `H` shows the whole error, `D` drops it.
+- A short journal of the worker is kept in `~/zeromount/cache/downloads/worker.log`.
+- **Z C F X move without Fn**: left, right, up, down (not in the password prompt, where they are letters). The key hints
+  show F/X and Z/C.
+- The last scroller of the "How to connect" demo is 31 to 36 % slower, so that it can be read.
+
 ## 0.2.0
 - New disk-activity page: on the USB drive page, `T` goes from the live scene to an oscilloscope of the read speed of
   the presented image (from the kernel's sector counter for the SD card), then to the text page.

@@ -188,6 +188,19 @@ pub struct App {
     pub want_quit: bool,
 }
 
+/// The keys that stand for the arrows: Z left, C right, F up, X down (a capital works too).
+use zeromount_core::download::write_demo_jobs as activity_demo_jobs;
+
+fn nav_alias(key: Key) -> Key {
+    match key {
+        Key::Char('z' | 'Z') => Key::Left,
+        Key::Char('c' | 'C') => Key::Right,
+        Key::Char('f' | 'F') => Key::Up,
+        Key::Char('x' | 'X') => Key::Down,
+        other => other,
+    }
+}
+
 fn blank_status() -> Status {
     Status { udc: None, udc_state: "none".into(), mounted: None, mounted_secs: None, auto_minutes: 0, timer_off: false }
 }
@@ -386,10 +399,9 @@ impl App {
         }
     }
 
-    /// Stops the downloads before the app exits, keeping their partial files to resume next time.
+    /// Called before the app exits. The downloads are not stopped: a worker of their own carries on without the app.
     pub fn shutdown(&mut self) {
         self.music = None;
-        self.downloads.shutdown();
     }
 
     // ---- root actions ---------------------------------------------------------------------------------
@@ -533,6 +545,9 @@ impl App {
 
     pub fn on_key(&mut self, key: Key, now: Instant) {
         self.dirty = true;
+        // Z C F X move left, right, up and down without Fn (the arrows are on those keys behind Fn). Not while a
+        // password is typed: they are letters there.
+        let key = if matches!(self.top(), Screen::Password { .. }) { key } else { nav_alias(key) };
         if self.job.is_some() && !matches!(self.top(), Screen::Password { .. }) {
             return; // an action is running
         }
@@ -765,12 +780,30 @@ impl App {
                 let n = self.downloads.start_list();
                 self.say(&self.t(if n > 0 { Str::ToastListStarted } else { Str::ToastListEmpty }), n == 0);
             }
+            // Enter: stop what runs or waits, go on with what failed or was interrupted, clear what is done.
             Key::Enter => {
                 if let Some(d) = list.get(sel) {
-                    if d.state.active() {
-                        self.downloads.cancel(&d.id);
-                    } else {
-                        self.downloads.dismiss(&d.id);
+                    match d.state {
+                        DlState::Error | DlState::Interrupted => self.downloads.resume(&d.id),
+                        DlState::Done => self.downloads.dismiss(&d.id),
+                        _ => self.downloads.cancel(&d.id),
+                    }
+                    self.last_images = None;
+                }
+            }
+            // H: the whole error of a failed download (the row only has room for a word).
+            Key::Char('h') | Key::Char('H') => {
+                if let Some(d) = list.get(sel).filter(|d| d.state == DlState::Error) {
+                    let text = if d.error.is_empty() { self.t(Str::DlError) } else { d.error.clone() };
+                    self.stack.push(Screen::Message { title: d.name.clone(), text });
+                }
+            }
+            // D: drop a failed or interrupted download and its partial file.
+            Key::Char('d') | Key::Char('D') | Key::Delete => {
+                if let Some(d) = list.get(sel) {
+                    match d.state {
+                        DlState::Done => self.downloads.dismiss(&d.id),
+                        _ => self.downloads.cancel(&d.id),
                     }
                     self.last_images = None;
                 }
@@ -1013,8 +1046,11 @@ impl App {
         if !dl.is_empty() {
             let active: Vec<_> = dl.iter().filter(|d| d.state.active()).collect();
             let listed = dl.iter().filter(|d| d.state == DlState::Listed).count();
+            let interrupted = dl.iter().filter(|d| d.state == DlState::Interrupted).count();
             let row = match active.first() {
-                Some(d) => Row::new(t(Str::Downloads), self.download_label(d.received, d.total, d.state)).colored(ACCENT),
+                Some(d) if d.note.is_empty() => Row::new(t(Str::Downloads), self.download_label(d.received, d.total, d.state)).colored(ACCENT),
+                Some(_) => Row::new(t(Str::Downloads), t(Str::DlWaitingNetwork)).colored(WARN),
+                None if interrupted > 0 => Row::new(t(Str::Downloads), format!("{interrupted} {}", t(Str::DlInterrupted))).colored(WARN),
                 None if listed > 0 => Row::new(t(Str::Downloads), format!("{listed} {}", t(Str::InList))).colored(PRIMARY),
                 None => Row::new(t(Str::Downloads), format!("{} {}", dl.len(), t(Str::Finished))),
             };
@@ -1034,6 +1070,7 @@ impl App {
             DlState::Unpacking => self.t(Str::DlUnpacking),
             DlState::Done => self.t(Str::DlDone),
             DlState::Error => self.t(Str::DlError),
+            DlState::Interrupted => self.t(Str::DlInterrupted),
         }
     }
 
@@ -1042,7 +1079,7 @@ impl App {
     }
 
     fn nav_hints(&self, select: Str) -> Vec<(String, String)> {
-        vec![self.hint("↑↓", Str::LMove), self.hint("Enter", select), self.hint("Esc", Str::LBack)]
+        vec![self.hint("F/X", Str::LMove), self.hint("Enter", select), self.hint("Esc", Str::LBack)]
     }
 
     fn status_body(&self) -> StatusBody {
@@ -1294,16 +1331,16 @@ impl App {
                     },
                 };
                 v.hints = if self.status.mounted.is_some() {
-                    vec![self.hint("↑↓", Str::LMove), self.hint("Enter", Str::LSelect), self.hint("U", Str::LUnmount), self.hint("Esc", Str::LExit)]
+                    vec![self.hint("F/X", Str::LMove), self.hint("Enter", Str::LSelect), self.hint("U", Str::LUnmount), self.hint("Esc", Str::LExit)]
                 } else {
-                    vec![self.hint("↑↓", Str::LMove), self.hint("Enter", Str::LSelect), self.hint("H", Str::LHelp), self.hint("Esc", Str::LExit)]
+                    vec![self.hint("F/X", Str::LMove), self.hint("Enter", Str::LSelect), self.hint("H", Str::LHelp), self.hint("Esc", Str::LExit)]
                 };
                 v.body = Body::Home { banner, rows: items.into_iter().map(|x| x.1).collect(), selected: *sel };
             }
             Screen::Images(sel) => {
                 v.title = t(Str::MyImages);
                 v.right = self.images.len().to_string();
-                v.hints = vec![self.hint("↑↓", Str::LMove), self.hint("Enter", Str::LOptions), self.hint("D", Str::LDelete), self.hint("Esc", Str::LBack)];
+                v.hints = vec![self.hint("F/X", Str::LMove), self.hint("Enter", Str::LOptions), self.hint("D", Str::LDelete), self.hint("Esc", Str::LBack)];
                 let rows = self.images.iter().map(|i| {
                     let tag = if i.mode == Mode::Cdrom { "CD" } else { "USB" };
                     Row::new(i.name.clone(), format!("{tag} · {}", human_size(i.size)))
@@ -1359,19 +1396,32 @@ impl App {
             Screen::Downloads(sel) => {
                 v.title = t(Str::Downloads);
                 v.raster = Some(self.demo_base + self.elapsed(now, self.started));
-                v.hints = vec![self.hint("S", Str::LStartList), self.hint("Enter", Str::LCancel), self.hint("M", Str::LMusic), self.hint("Esc", Str::LBack)];
-                let rows = self
-                    .downloads
-                    .list()
+                let list = self.downloads.list();
+                // What Enter does depends on the selected entry.
+                let enter = match list.get(*sel).map(|d| d.state) {
+                    Some(DlState::Error | DlState::Interrupted) => Str::LResume,
+                    Some(DlState::Done) => Str::LDismiss,
+                    _ => Str::LCancel,
+                };
+                v.hints = vec![self.hint("S", Str::LStartList), self.hint("Enter", enter), self.hint("M", Str::LMusic), self.hint("Esc", Str::LBack)];
+                let rows = list
                     .into_iter()
                     .map(|d| {
-                        let mut r = Row::new(d.name.clone(), if d.state == DlState::Error { d.error.clone() } else { self.download_label(d.received, d.total, d.state) });
+                        let waiting = d.state.active() && !d.note.is_empty();
+                        let value = match d.state {
+                            DlState::Error => format!("{} (H)", self.t(Str::DlError)),
+                            _ if waiting => self.t(Str::DlWaitingNetwork),
+                            _ => self.download_label(d.received, d.total, d.state),
+                        };
+                        let mut r = Row::new(d.name.clone(), value);
                         if d.state == DlState::Error {
                             r = r.colored(ERROR);
+                        } else if d.state == DlState::Interrupted || waiting {
+                            r = r.colored(WARN);
                         } else if d.state == DlState::Done {
                             r = r.colored(OK);
                         }
-                        if d.state.active() {
+                        if matches!(d.state, DlState::Downloading | DlState::Verifying | DlState::Unpacking) && !waiting {
                             r.progress = Some(d.received as f32 / d.total.max(1) as f32);
                         }
                         r
@@ -1381,7 +1431,7 @@ impl App {
             }
             Screen::Settings(sel) => {
                 v.title = t(Str::Settings);
-                v.hints = vec![self.hint("↑↓", Str::LMove), self.hint("Enter", Str::LChange), self.hint("H", Str::LHelp), self.hint("Esc", Str::LBack)];
+                v.hints = vec![self.hint("F/X", Str::LMove), self.hint("Enter", Str::LChange), self.hint("H", Str::LHelp), self.hint("Esc", Str::LBack)];
                 let rows = SETTING_ITEMS.iter().map(|i| self.setting_row(*i)).collect();
                 v.body = Body::List { rows, selected: *sel, empty: String::new() };
             }
@@ -1491,6 +1541,19 @@ impl App {
                 self.status_view = StatusView::Scope;
                 (vec![Screen::Status], st(Some(mounted(false)), "configured"))
             }
+            "downloads2" => {
+                // A list with every kind of entry: cut off, waiting its turn, in the list, failed, finished.
+                let cat = catalog::bundled();
+                let pick = |id: &str| cat.entries.iter().find(|e| e.id == id).cloned().expect("a bundled entry");
+                activity_demo_jobs(&self.dirs, &[
+                    (pick("omarchy-x86"), "downloading", 2_950_000_000, ""),
+                    (pick("omarchy-arm"), "queued", 0, ""),
+                    (pick("omarchy-mac"), "listed", 0, ""),
+                    (pick("tails"), "error", 40_000_000, "download failed: Could not resolve host"),
+                    (pick("super-grub2-disk"), "done", 24_905_728, ""),
+                ]);
+                (vec![Screen::Downloads(0)], self.status.clone())
+            }
             "scope-none" => {
                 // A device with no statistics: the scope stays empty and says so.
                 self.meter = None;
@@ -1539,6 +1602,32 @@ mod tests {
         let mut v = StatusView::Live;
         let seen: Vec<StatusView> = (0..4).map(|_| { let cur = v; v = v.next(); cur }).collect();
         assert_eq!(seen, [StatusView::Live, StatusView::Scope, StatusView::Text, StatusView::Live]);
+    }
+
+    #[test]
+    fn zcfx_stand_for_the_arrows_without_fn() {
+        for (k, want) in [('z', Key::Left), ('Z', Key::Left), ('c', Key::Right), ('C', Key::Right), ('f', Key::Up), ('F', Key::Up), ('x', Key::Down), ('X', Key::Down)] {
+            assert_eq!(nav_alias(Key::Char(k)), want, "{k}");
+        }
+        assert_eq!(nav_alias(Key::Char('u')), Key::Char('u'), "other letters are left alone");
+        assert_eq!(nav_alias(Key::Enter), Key::Enter);
+    }
+
+    #[test]
+    fn they_move_the_cursor_but_are_plain_letters_in_the_password_prompt() {
+        let t = tempfile::tempdir().unwrap();
+        let mut app = App::new(UserDirs::new(t.path()), Sys::default(), Some(Lang::En), None);
+        let now = Instant::now();
+        assert_eq!(app.stack, [Screen::Home(0)]);
+        app.on_key(Key::Char('x'), now); // down
+        assert_eq!(app.stack, [Screen::Home(1)], "X moves down");
+        app.on_key(Key::Char('f'), now); // up
+        assert_eq!(app.stack, [Screen::Home(0)], "F moves up");
+        app.stack.push(Screen::Password { typed: String::new(), error: false });
+        for c in ['z', 'c', 'F', 'x'] {
+            app.on_key(Key::Char(c), now);
+        }
+        assert_eq!(app.stack.last(), Some(&Screen::Password { typed: "zcFx".into(), error: false }), "typed as letters");
     }
 
     #[test]

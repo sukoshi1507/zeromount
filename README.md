@@ -90,8 +90,8 @@ Images are named relative to `~/zeromount/images` and resolved there: nothing ou
 
 ## Requirements
 
-On the device: `curl` (downloads), `dosfstools` (files drive), `xz-utils` and `bzip2` (unpack `.xz` / `.bz2` images),
-`kmod`, `sudo`, `fonts-noto-cjk`; `exfatprogs` for exFAT. The `dwc2` overlay must be enabled (it is on the stock
+On the device: `curl` (downloads), `dosfstools` and `exfatprogs` (files drive, FAT32 and exFAT), `xz-utils` and `bzip2` (unpack `.xz` /
+`.bz2` images), `kmod`, `sudo`, `fonts-noto-cjk`. The `dwc2` overlay must be enabled (it is on the stock
 CardputerZero images and on Gh0st OS).
 
 ## Build
@@ -117,10 +117,21 @@ that disappears shows up as a download error. `tools/` has no scraper on purpose
 
 ## Downloads
 
-Enter on an image starts the download and brings you back to the list: it **continues in the background** while you
-use the app (a gauge shows next to the title on every screen). `A` adds it to the **download list** instead; in
-Downloads, `S` starts the whole list. One download runs at a time. Leaving the app stops the downloads and keeps the
-partial files, which resume where they stopped; cancelling one in the Downloads page deletes its partial file.
+Enter on an image starts the download and brings you back to the list. `A` adds it to the **download list** instead; in
+Downloads, `S` starts the whole list. One download runs at a time.
+
+Downloads **do not depend on the app**. The app only queues them and shows the progress (a gauge next to the title on
+every screen); a worker does the downloading: the app's own binary, started as `zeromount-cardputer --download-worker`
+under a transient user unit of systemd (`zeromount-downloads`), so it lives outside the app and goes on when you close
+the app. It verifies the SHA-256, unpacks, and ends itself a few seconds after the last download. The app and the worker
+talk through small files (`~/zeromount/cache/downloads/<id>.json`); deleting one cancels the download.
+
+- **Wi-Fi drops are waited for**: the worker tries again with a growing pause and only gives up after 30 minutes without
+  a byte (the row says "waiting for network"). A server that refuses (an HTTP error) is tried 5 times.
+- **Interrupted downloads resume**: after a reboot, or if the worker is killed, the row says *interrupted* and **Enter**
+  resumes from the partial file (`curl -C -`). Enter on a failed one does the same; `H` shows its whole error, `D` drops it
+  and its partial file. Enter on a running or waiting one cancels it (and deletes its partial file).
+- A short journal of the worker is in `~/zeromount/cache/downloads/worker.log`.
 
 ## License
 
