@@ -297,11 +297,15 @@ impl Downloads {
         self.enqueue(entry, State::Listed)
     }
 
-    /// Starts everything in the list, in the order it was added. Returns how many were waiting.
+    /// Starts everything that is waiting: the list, in the order it was added, and the interrupted downloads. Makes sure
+    /// a worker is running for what is already queued. Returns how many were set going or are queued.
     pub fn start_list(&self) -> usize {
         let mut n = 0;
         for mut j in all_jobs(&self.dirs) {
-            if State::parse(&j.state) == State::Listed {
+            let st = State::parse(&j.state);
+            if st == State::Queued {
+                n += 1; // already asked for: it only needs a worker, which `poke` below makes sure of
+            } else if st == State::Listed || (st == State::Interrupted && job_in_progress(&self.dirs).as_deref() != Some(j.entry.id.as_str())) {
                 j.state = State::Queued.as_str().into();
                 if write_job(&self.dirs, &j).is_ok() {
                     n += 1;
@@ -397,7 +401,7 @@ fn msg<T: ToString>(e: T) -> Failure {
 pub fn write_demo_jobs(dirs: &UserDirs, jobs: &[(Entry, &str, u64, &str)]) {
     let _ = fs::remove_dir_all(jobs_dir(dirs));
     for (i, (entry, state, received, error)) in jobs.iter().enumerate() {
-        let j = JobFile { entry: entry.clone(), state: (*state).into(), order: i as u64 + 1, received: *received, speed: 0, error: (*error).into(), note: String::new(), updated: 1.0 };
+        let j = JobFile { entry: entry.clone(), state: (*state).into(), order: i as u64 + 1, received: *received, speed: if *state == "downloading" { 695_813 } else { 0 }, error: (*error).into(), note: String::new(), updated: 1.0 };
         let _ = write_job(dirs, &j);
     }
 }
@@ -1170,6 +1174,43 @@ mod tests {
         let bad = entry("../escape", "file:///x".into(), "x.img", 10, &"0".repeat(64), None);
         assert!(d.start(&bad).is_err());
         assert!(d.add_to_list(&entry("a/b", "file:///x".into(), "x.img", 10, &"0".repeat(64), None)).is_err());
+    }
+
+    #[test]
+    fn every_catalog_entry_survives_being_written_as_a_job() {
+        let t = tempfile::tempdir().unwrap();
+        let dirs = UserDirs::new(&t.path().join("home"));
+        for (n, e) in crate::catalog::bundled().entries.into_iter().enumerate() {
+            let j = JobFile { entry: e.clone(), state: "listed".into(), order: n as u64, received: 0, speed: 0, error: String::new(), note: String::new(), updated: 1.0 };
+            write_job(&dirs, &j).unwrap();
+            let back = read_job(&job_path(&dirs, &e.id)).unwrap_or_else(|| panic!("{} cannot be read back", e.id));
+            assert_eq!(back.entry, e);
+        }
+        assert_eq!(all_jobs(&dirs).len(), crate::catalog::bundled().entries.len());
+    }
+
+    #[test]
+    fn start_goes_on_with_queued_and_interrupted_entries_not_only_the_list() {
+        if !have_tools() {
+            return;
+        }
+        let t = tempfile::tempdir().unwrap();
+        let dirs = UserDirs::new(&t.path().join("home"));
+        dirs.ensure().unwrap();
+        let data = vec![5u8; 40_000];
+        let src = t.path().join("q.img");
+        fs::write(&src, &data).unwrap();
+        let sha = sha_of(&data);
+        let en = |id: &str| entry(id, format!("file://{}", src.display()), &format!("{id}.img"), 40_000, &sha, None);
+        // one queued with nobody to do it, one interrupted: "start" must take both
+        for (n, (id, state)) in [("q1", "queued"), ("q2", "interrupted")].into_iter().enumerate() {
+            write_job(&dirs, &JobFile { entry: en(id), state: state.into(), order: n as u64, received: 0, speed: 0, error: String::new(), note: String::new(), updated: 1.0 }).unwrap();
+        }
+        let d = client(&dirs);
+        assert_eq!(d.start_list(), 2);
+        assert_eq!(wait(&d, "q1").state, State::Done);
+        assert_eq!(wait(&d, "q2").state, State::Done);
+        assert_eq!(d.start_list(), 0, "nothing left to start");
     }
 
     #[test]

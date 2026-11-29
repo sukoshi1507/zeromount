@@ -203,6 +203,7 @@ strings! {
     ToastPickDefault => "Choisissez-la dans les options d'une image", "Choose one from an image's options";
     ToastAddedToList => "Ajouté à la liste de téléchargement", "Added to the download list";
     ToastListStarted => "Liste lancée", "List started";
+    ToastAlreadyRunning => "Les téléchargements sont déjà en cours", "Downloads are already running";
     ToastListEmpty => "La liste est vide", "The list is empty";
     InList => "en liste", "in list";
     ToastDownloadStarted => "Téléchargement lancé : il continue en arrière-plan", "Download started: it continues in the background";

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2
+- A running download shows its speed and one decimal under 10 % ("0.8%  695 KB/s"): a 6 GB image looked stuck at 0 %
+  for minutes although it was moving.
+- **S in Downloads no longer says "the list is empty" while downloads wait.** It only looked at entries added with `A`;
+  entries started with Enter that were queued, or interrupted, were ignored. S now sets going the list, the queued and the
+  interrupted downloads, makes sure a worker is running, and says "Downloads are already running" when they are.
+
 ## 0.2.1
 - **exFAT works.** `exfatprogs` (which has `mkfs.exfat`) was only a recommended package, so choosing exFAT for the files
   drive failed with "mkfs.exfat is not installed". It is now a dependency, and the message names the package.

@@ -778,7 +778,13 @@ impl App {
             }
             Key::Char('s') | Key::Char('S') => {
                 let n = self.downloads.start_list();
-                self.say(&self.t(if n > 0 { Str::ToastListStarted } else { Str::ToastListEmpty }), n == 0);
+                let busy = self.downloads.any_active();
+                let (text, warn) = match (n, busy) {
+                    (0, true) => (Str::ToastAlreadyRunning, false),
+                    (0, false) => (Str::ToastListEmpty, true),
+                    _ => (Str::ToastListStarted, false),
+                };
+                self.say(&self.t(text), warn);
             }
             // Enter: stop what runs or waits, go on with what failed or was interrupted, clear what is done.
             Key::Enter => {
@@ -1048,7 +1054,7 @@ impl App {
             let listed = dl.iter().filter(|d| d.state == DlState::Listed).count();
             let interrupted = dl.iter().filter(|d| d.state == DlState::Interrupted).count();
             let row = match active.first() {
-                Some(d) if d.note.is_empty() => Row::new(t(Str::Downloads), self.download_label(d.received, d.total, d.state)).colored(ACCENT),
+                Some(d) if d.note.is_empty() => Row::new(t(Str::Downloads), self.download_label(d.received, d.total, d.speed, d.state)).colored(ACCENT),
                 Some(_) => Row::new(t(Str::Downloads), t(Str::DlWaitingNetwork)).colored(WARN),
                 None if interrupted > 0 => Row::new(t(Str::Downloads), format!("{interrupted} {}", t(Str::DlInterrupted))).colored(WARN),
                 None if listed > 0 => Row::new(t(Str::Downloads), format!("{listed} {}", t(Str::InList))).colored(PRIMARY),
@@ -1061,9 +1067,14 @@ impl App {
         v
     }
 
-    fn download_label(&self, received: u64, total: u64, state: DlState) -> String {
+    fn download_label(&self, received: u64, total: u64, speed: u64, state: DlState) -> String {
         match state {
-            DlState::Downloading => format!("{}%", received * 100 / total.max(1)),
+            // One decimal under 10 %: a 6 GB image takes minutes to move a whole percent. The speed shows it is moving.
+            DlState::Downloading => {
+                let pct = received as f64 * 100.0 / total.max(1) as f64;
+                let pct = if pct < 10.0 { format!("{pct:.1}%") } else { format!("{pct:.0}%") };
+                if speed > 0 { format!("{pct}  {}/s", zeromount_core::images::human_size(speed)) } else { pct }
+            }
             DlState::Listed => self.t(Str::DlListed),
             DlState::Queued => self.t(Str::DlQueued),
             DlState::Verifying => self.t(Str::DlVerifying),
@@ -1411,7 +1422,7 @@ impl App {
                         let value = match d.state {
                             DlState::Error => format!("{} (H)", self.t(Str::DlError)),
                             _ if waiting => self.t(Str::DlWaitingNetwork),
-                            _ => self.download_label(d.received, d.total, d.state),
+                            _ => self.download_label(d.received, d.total, d.speed, d.state),
                         };
                         let mut r = Row::new(d.name.clone(), value);
                         if d.state == DlState::Error {
@@ -1546,7 +1557,7 @@ impl App {
                 let cat = catalog::bundled();
                 let pick = |id: &str| cat.entries.iter().find(|e| e.id == id).cloned().expect("a bundled entry");
                 activity_demo_jobs(&self.dirs, &[
-                    (pick("omarchy-x86"), "downloading", 2_950_000_000, ""),
+                    (pick("omarchy-x86"), "downloading", 49_725_440, ""),
                     (pick("omarchy-arm"), "queued", 0, ""),
                     (pick("omarchy-mac"), "listed", 0, ""),
                     (pick("tails"), "error", 40_000_000, "download failed: Could not resolve host"),
