@@ -13,13 +13,9 @@
       "screenshot/home-fr.png",
       "screenshot/live-connected-fr.png",
       "screenshot/howto-fr.png",
-      "screenshot/howto-switch-fr.png",
       "screenshot/howto-port-fr.png",
-      "screenshot/live-plug-fr.png",
       "screenshot/activity-fr.png",
-      "screenshot/images-fr.png",
-      "screenshot/catalog-fr.png",
-      "screenshot/settings-fr.png"
+      "screenshot/catalog-fr.png"
     ],
     "icon": "packaging/icon.png",
     "license": "MIT",
