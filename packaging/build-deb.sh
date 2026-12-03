@@ -33,8 +33,8 @@ install -m 755 "$TARGET/zeromount" "$STAGE/usr/bin/zeromount-cardputer"
 install -m 755 "$TARGET/zeromount-helper" "$STAGE/usr/lib/zeromount-cardputer/zeromount-helper"
 ICON=
 if [ -f "$ROOT/assets/images/zeromount.png" ]; then
-    install -m 644 "$ROOT/assets/images/zeromount.png" "$STAGE/usr/share/APPLaunch/share/images/zeromount.png"
-    ICON="Icon=share/images/zeromount.png"
+    install -m 644 "$ROOT/assets/images/zeromount.png" "$STAGE/usr/share/APPLaunch/share/images/zeromount-cardputer.png"
+    ICON="Icon=share/images/zeromount-cardputer.png"
 fi
 cat > "$STAGE/usr/share/APPLaunch/applications/zeromount-cardputer.desktop" <<DESKTOP
 [Desktop Entry]
@@ -42,6 +42,8 @@ Type=Application
 Name=ZeroMount
 Comment=Present disk images over USB
 Exec=/usr/bin/zeromount-cardputer
+X-Gh0st-Permissions=network
+X-Gh0st-Background=true
 $ICON
 Terminal=false
 Categories=System;Utility;

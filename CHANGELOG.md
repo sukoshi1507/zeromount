@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.5
+
+- Gh0st OS: closing the app (Esc held, SIGTERM) now takes its normal way out, in a few milliseconds.
+- The app speaks the Gh0st OS shell link: it pauses cleanly behind other apps; the downloads go on behind (Fn+K) and with the screen dark, and the
+  music stops there.
+- The screen and the keyboard are those the launcher names (`LV_LINUX_FBDEV_DEVICE`, `LV_LINUX_KEYBOARD_DEVICE`), with
+  the previous detection as a fallback.
+- A quiet app wakes 4 times a second instead of 50, and still answers a key at once.
+- Gh0st OS: leaving the app stops the download workers it started itself (they resume from where they were); Fn+K is
+  what lets them go on.
+- `.desktop` file: `X-Gh0st-Permissions=network` and `X-Gh0st-Background=true`; the icon is named after the package.
+
 ## 0.2.4
 - Gh0st OS 0.6.0: the `--sudo sudo` words of the `Exec` line no longer take an app out of its sandbox (this replaces
   what an older entry below says), so they are gone, with the build check that required them. To mount, turn Isolation

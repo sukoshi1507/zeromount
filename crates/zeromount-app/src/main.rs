@@ -10,11 +10,12 @@
 
 mod app;
 mod fb;
+mod gh0st;
 mod music;
 
 use app::App;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use zeromount_core::input::{KeyRouter, Keypad, Routed};
 use zeromount_core::paths::{Sys, UserDirs};
 use zeromount_ui::{screens, Canvas, Fonts, Lang, SCREEN_H, SCREEN_W};
@@ -102,10 +103,16 @@ fn main() {
         eprintln!("zeromount: no keyboard found in /dev/input (the screen still works)");
     }
     let mut router = KeyRouter::default();
-    while !app.want_quit {
+    gh0st::catch_signals();
+    let mut shell = gh0st::Shell::new(Instant::now());
+    while !app.want_quit && !gh0st::quit_requested() {
         let now = Instant::now();
+        if shell.follow(now, &mut keypads, &mut router, Keypad::discover) == Some(gh0st::Change::Resume) {
+            framebuffer.invalidate();
+        }
         for kp in &mut keypads {
             for ev in kp.poll() {
+                shell.touch(now);
                 for r in router.on_event(ev, now) {
                     if let Routed::Down(key) = r {
                         app.on_key(key, now);
@@ -113,19 +120,25 @@ fn main() {
                 }
             }
         }
+        app.set_behind(shell.behind);
         app.tick(now);
+        shell.link.awake(app.keeps_awake());
         if !fonts.serves(app.lang) {
             if let Ok(f) = Fonts::load(app.lang) {
                 fonts = f;
             }
         }
-        if app.take_dirty() {
+        if shell.frame(app.take_dirty(), now) {
             screens::render(&mut canvas, &fonts, &app.view(now));
             if let Err(e) = framebuffer.present(&canvas) {
                 eprintln!("zeromount: framebuffer: {e}");
             }
         }
-        std::thread::sleep(Duration::from_millis(20));
+        shell.sleep(keypads.iter().map(Keypad::fd), now);
     }
     app.shutdown();
+    if shell.linked {
+        // Gh0st OS: a closed app leaves nothing running; Fn+K is what lets the downloads go on.
+        zeromount_core::download::stop_own_workers();
+    }
 }

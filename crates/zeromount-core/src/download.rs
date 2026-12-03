@@ -212,7 +212,23 @@ pub fn spawn_worker_exe(exe: &Path, dirs: &UserDirs) {
     let mut direct = Command::new(exe);
     direct.arg("--download-worker").arg("--root").arg(&dirs.root).process_group(0);
     quiet(&mut direct);
-    let _ = direct.spawn();
+    if let Ok(child) = direct.spawn() {
+        if let Ok(mut own) = OWN_WORKERS.lock() {
+            own.push(child);
+        }
+    }
+}
+
+/// The workers this process started itself (without systemd).
+static OWN_WORKERS: std::sync::Mutex<Vec<std::process::Child>> = std::sync::Mutex::new(Vec::new());
+
+/// Stops those workers (curl goes with them); their downloads are left interrupted, ready to resume.
+pub fn stop_own_workers() {
+    let Ok(mut own) = OWN_WORKERS.lock() else { return };
+    for mut child in own.drain(..) {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
 }
 
 #[derive(Clone)]

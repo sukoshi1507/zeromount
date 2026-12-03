@@ -172,6 +172,8 @@ pub struct App {
     started: Instant,
     music: Option<(Track, Music)>,
     music_wanted: Option<Track>,
+    /// Another app is in front: no music.
+    behind: bool,
     /// The command used to get root ("sudo").
     sudo: String,
     /// The app is in a sandbox where sudo cannot give root.
@@ -270,6 +272,7 @@ impl App {
             started: Instant::now(),
             music: None,
             music_wanted: None,
+            behind: false,
             sudo: root::sudo_command(sudo),
             sandboxed: root::no_new_privs(),
             demo_base: 0.0,
@@ -357,7 +360,7 @@ impl App {
             }
         }
         // Music follows the screen: the Downloads loop on the Downloads page, the demo track in the demo.
-        let want = if self.demo || !self.settings.music {
+        let want = if self.demo || self.behind || !self.settings.music {
             None
         } else {
             match self.top() {
@@ -397,6 +400,15 @@ impl App {
                 self.dirty = true;
             }
         }
+    }
+
+    pub fn set_behind(&mut self, behind: bool) {
+        self.behind = behind;
+    }
+
+    /// The screen must stay on: the demo is showing, or a root action is running.
+    pub fn keeps_awake(&self) -> bool {
+        matches!(self.top(), Screen::Demo) || self.job.is_some()
     }
 
     /// Called before the app exits. The downloads are not stopped: a worker of their own carries on without the app.
