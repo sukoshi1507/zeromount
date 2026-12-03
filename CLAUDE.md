@@ -15,9 +15,9 @@ them). Rewrite of Mountable (python, s0liton, GPL-3.0) without a daemon and with
   mean HOST) is wrong there (an on-board hub + Ethernet chip, 05e3:0610 / 0fe6:9900, stay listed with the switch on
   SLAVE, with the gadget bound and a computer connected). Checked 2026-11-28. Only the UDC state is reliable
   (`configured`/`suspended` = a computer is talking to us); the app reminds instead of detecting.
-- Gh0st OS runs each app in a bwrap sandbox (NoNewPrivs=1, sudo useless) unless a word of the `Exec` line is sudo/pkexec/
-  doas/su/run0/gksudo (apps.rs runs_as_root): our Exec is `zeromount-cardputer --sudo sudo` and the app really uses it.
-  build-deb.sh fails if that word is lost. The app also detects NoNewPrivs and explains.
+- Gh0st OS runs each app in a bwrap sandbox (NoNewPrivs=1, sudo useless). Since Gh0st OS 0.6.0 (upstream 234c63f,
+  2026-12-01) nothing in the `Exec` line takes an app out of it: only the user can, with Settings > Apps > ZeroMount >
+  Isolation off. The app detects NoNewPrivs and says so. See the gh0st-app skill and ../AUDIT-GH0ST-2026-12-03.md.
 - Ports (maker's photos, user 2026-11-28): the slider is on the USB-A/LAN edge; USB-C **C2** is on the OPPOSITE end,
   next to the red POWER switch, and is the data port to the computer in SLAVE; in HOST the hub feeds USB-A, the
   wired network and USB-C1; in SLAVE the hub is cut, so those three are unavailable.

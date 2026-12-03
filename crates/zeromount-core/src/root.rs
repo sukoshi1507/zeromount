@@ -30,8 +30,7 @@ fn parse_no_new_privs(status: &str) -> bool {
     status.lines().find_map(|l| l.strip_prefix("NoNewPrivs:")).is_some_and(|v| v.trim() == "1")
 }
 
-/// The command used to get root: "sudo", or the path given with `--sudo` when it is a sudo. The launcher passes
-/// `--sudo sudo` so that the OS knows from the `Exec` line that this app asks for root.
+/// The command used to get root: "sudo", or the path given with `--sudo` when it is a sudo.
 pub fn sudo_command(requested: Option<&str>) -> String {
     match requested {
         Some(c) if std::path::Path::new(c).file_name().is_some_and(|n| n == "sudo") => c.to_owned(),

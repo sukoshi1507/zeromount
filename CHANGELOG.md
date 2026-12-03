@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.4
+- Gh0st OS 0.6.0: the `--sudo sudo` words of the `Exec` line no longer take an app out of its sandbox (this replaces
+  what an older entry below says), so they are gone, with the build check that required them. To mount, turn Isolation
+  off in Settings > Apps > ZeroMount; the sandbox message and the README say so. Checked on the device (Gh0st OS 0.6.0): the message shows in the sandbox, and the app works once Isolation is off.
+
 ## 0.2.3
 - Internal: the few `unsafe` calls of the core (clock, free space, download lock, curl dying with its worker) are now in one
   module, `zeromount-core/src/sys.rs`, each behind a safe function with its invariants written down, and tested.

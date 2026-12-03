@@ -47,8 +47,7 @@ fn main() {
         std::fs::write(&out, music::wav(&music::render(track))).unwrap_or_else(|e| fail(&e.to_string()));
         return;
     }
-    // `--sudo sudo`: the launcher names the command used to get root, which is also how the OS learns from the
-    // `Exec` line that this app asks for root and must run outside its per-app sandbox.
+    // `--sudo PATH`: another path to sudo (anything that is not a sudo is ignored).
     let sudo = arg_value(&args, "--sudo");
     let mut app = App::new(dirs, Sys::default(), lang, sudo.as_deref());
     if let Some(scene) = &demo {

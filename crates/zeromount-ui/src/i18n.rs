@@ -190,7 +190,7 @@ strings! {
     // Messages
     ErrorTitle => "Erreur", "Error";
     SandboxTitle => "Bac à sable actif", "Sandbox is on";
-    SandboxBody => "Gh0st OS lance cette app dans un bac à sable, qui empêche sudo de donner les droits root. Ouvrez Réglages > Apps > ZeroMount, désactivez Isolation, puis relancez ZeroMount. Installée depuis le Store, l'app est marquée « root » et n'a pas ce souci.", "Gh0st OS runs this app in a sandbox, which stops sudo from giving root. Open Settings > Apps > ZeroMount, turn Isolation off, then start ZeroMount again. Installed from the Store, the app is marked \"root\" and does not have this problem.";
+    SandboxBody => "Gh0st OS lance cette app dans un bac à sable, qui empêche sudo de donner les droits root. Ouvrez Réglages > Apps > ZeroMount, désactivez Isolation (mot de passe demandé), puis relancez ZeroMount.", "Gh0st OS runs this app in a sandbox, which stops sudo from giving root. Open Settings > Apps > ZeroMount, turn Isolation off (it asks for your password), then start ZeroMount again.";
     SandboxWarning => "⚠ Bac à sable : sudo bloqué (voir l'aide)", "⚠ Sandbox: sudo is blocked (see help)";
     // Toasts
     ToastMounted => "Monté", "Mounted";

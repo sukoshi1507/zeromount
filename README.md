@@ -95,6 +95,9 @@ On the device: `curl` (really used: the download worker runs it for every downlo
 `.bz2` images), `kmod`, `sudo`, `fonts-noto-cjk`. The `dwc2` overlay must be enabled (it is on the stock
 CardputerZero images and on Gh0st OS).
 
+On Gh0st OS 0.6.0 every app runs in a sandbox where `sudo` cannot give root. Open Settings > Apps > ZeroMount and turn
+Isolation off (it asks for your password), then start ZeroMount again.
+
 ## Build
 
     mise x rust@stable -- cargo test --release
