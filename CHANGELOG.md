@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.6
+
+- Gh0st OS: the download stopped by leaving the app now starts again by itself at the next launch (it waited for
+  `Enter`).
+- The download worker no longer inherits the app's end of the Gh0st OS shell link.
+
 ## 0.2.5
 
 - Gh0st OS: closing the app (Esc held, SIGTERM) now takes its normal way out, in a few milliseconds.

@@ -222,12 +222,30 @@ pub fn spawn_worker_exe(exe: &Path, dirs: &UserDirs) {
 /// The workers this process started itself (without systemd).
 static OWN_WORKERS: std::sync::Mutex<Vec<std::process::Child>> = std::sync::Mutex::new(Vec::new());
 
-/// Stops those workers (curl goes with them); their downloads are left interrupted, ready to resume.
-pub fn stop_own_workers() {
+/// Stops those workers (curl goes with them). The download one of them was busy with goes back to the queue, so that
+/// it starts again by itself at the next launch.
+pub fn stop_own_workers(dirs: &UserDirs) {
     let Ok(mut own) = OWN_WORKERS.lock() else { return };
+    let mut busy = None;
     for mut child in own.drain(..) {
+        if matches!(child.try_wait(), Ok(None)) {
+            busy = busy.or_else(|| job_in_progress(dirs)); // asked while the worker still holds its lock
+        }
         let _ = child.kill();
         let _ = child.wait();
+    }
+    if let Some(id) = busy {
+        requeue(dirs, &id);
+    }
+}
+
+fn requeue(dirs: &UserDirs, id: &str) {
+    let Some(mut job) = read_job(&job_path(dirs, id)) else { return };
+    if State::parse(&job.state).running() {
+        job.state = State::Queued.as_str().into();
+        job.speed = 0;
+        job.note.clear();
+        let _ = write_job(dirs, &job);
     }
 }
 
@@ -781,6 +799,23 @@ mod tests {
 
     fn flag() -> AtomicBool {
         AtomicBool::new(false)
+    }
+
+    #[test]
+    fn closing_puts_the_download_in_progress_back_in_the_queue() {
+        let t = tempfile::tempdir().unwrap();
+        let dirs = UserDirs::new(t.path());
+        dirs.ensure().unwrap();
+        fs::create_dir_all(jobs_dir(&dirs)).unwrap();
+        let entry = crate::catalog::bundled().entries.remove(0);
+        let id = entry.id.clone();
+        let job = JobFile { entry, state: State::Downloading.as_str().into(), order: 1, received: 5, speed: 3, error: String::new(), note: String::new(), updated: 0.0 };
+        write_job(&dirs, &job).unwrap();
+        fs::write(current_path(&dirs), &id).unwrap();
+        let _held = acquire_worker_lock(&dirs).unwrap(); // stands for the lock of the living worker
+        OWN_WORKERS.lock().unwrap().push(std::process::Command::new("sleep").arg("30").spawn().unwrap());
+        stop_own_workers(&dirs);
+        assert_eq!(State::parse(&read_job(&job_path(&dirs, &id)).unwrap().state), State::Queued);
     }
 
     #[test]

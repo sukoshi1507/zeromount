@@ -124,7 +124,7 @@ that disappears shows up as a download error. `tools/` has no scraper on purpose
 Enter on an image starts the download and brings you back to the list. `A` adds it to the **download list** instead; in
 Downloads, `S` starts the whole list. One download runs at a time.
 
-On Gh0st OS, Fn+K or a dark screen lets the downloads go on, while leaving the app stops them (they resume later).
+On Gh0st OS, Fn+K or a dark screen lets the downloads go on, while leaving the app stops them; they start again at the next launch.
 Elsewhere, downloads **do not depend on the app**. The app only queues them and shows the progress (a gauge next to the title on
 every screen); a worker does the downloading: the app's own binary, started as `zeromount-cardputer --download-worker`
 under a transient user unit of systemd (`zeromount-downloads`), so it lives outside the app and goes on when you close

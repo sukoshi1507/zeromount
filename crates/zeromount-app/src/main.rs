@@ -50,6 +50,9 @@ fn main() {
     }
     // `--sudo PATH`: another path to sudo (anything that is not a sudo is ignored).
     let sudo = arg_value(&args, "--sudo");
+    // Before anything starts a child: the shell link must not be inherited.
+    let mut shell = gh0st::Shell::new(Instant::now());
+    let downloads_in = dirs.clone();
     let mut app = App::new(dirs, Sys::default(), lang, sudo.as_deref());
     if let Some(scene) = &demo {
         app.demo(scene);
@@ -104,7 +107,6 @@ fn main() {
     }
     let mut router = KeyRouter::default();
     gh0st::catch_signals();
-    let mut shell = gh0st::Shell::new(Instant::now());
     while !app.want_quit && !gh0st::quit_requested() {
         let now = Instant::now();
         if shell.follow(now, &mut keypads, &mut router, Keypad::discover) == Some(gh0st::Change::Resume) {
@@ -139,6 +141,6 @@ fn main() {
     app.shutdown();
     if shell.linked {
         // Gh0st OS: a closed app leaves nothing running; Fn+K is what lets the downloads go on.
-        zeromount_core::download::stop_own_workers();
+        zeromount_core::download::stop_own_workers(&downloads_in);
     }
 }
